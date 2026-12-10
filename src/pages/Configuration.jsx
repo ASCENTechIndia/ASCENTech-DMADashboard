@@ -71,7 +71,17 @@ export default function Configuration() {
           throw new Error("Service list response has an invalid format.");
         }
 
-        const availableServices = list.filter(
+        const renamedList = list.map((service) => {
+          const isMedicine =
+            service.code === "MEDI" ||
+            service.title?.trim().toLowerCase() === "medicine inventory" ||
+            service.title?.toLowerCase().includes("medicine inventory");
+          return {
+            ...service,
+            title: isMedicine ? "Inventory" : service.title,
+          };
+        });
+        const availableServices = renamedList.filter(
           (service) =>
             typeof service?.title === "string" &&
             normalizeServiceName(service.title) !== "",

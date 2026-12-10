@@ -478,6 +478,7 @@ const TITLE_TO_INDEX_MAP = {
     "legal": 16,
     "market": 17,
     "medicine inventory": 18,
+    "inventory": 18,
     "open land": 19,
     "fire": 20,
     "works": 21,
@@ -605,7 +606,7 @@ export default function Dhule_Dashboard() {
                 })
                 .filter(card => {
                     const titleLower = card.title?.toLowerCase();
-                    return titleLower !== "medicine inventory" && titleLower !== "septic tank";
+                    return titleLower !== "septic tank";
                 });
             let configuredCards = cardsWithIndex;
             try {

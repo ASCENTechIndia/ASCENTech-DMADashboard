@@ -399,6 +399,7 @@ const TITLE_TO_INDEX_MAP = {
     "legal": 16,
     "market": 17,
     "medicine inventory": 18,
+    "inventory": 18,
     "open land": 19,
     "fire": 20,
     "works": 21,
@@ -517,15 +518,20 @@ export default function B_bolck() {
                             label: m.label ? m.label.replace(/\s*\(cr\)/i, '') : m.label
                         }));
                     }
+                    const isMedicine =
+                        card.code === "MEDI" ||
+                        card.title?.trim().toLowerCase() === "medicine inventory" ||
+                        card.title?.toLowerCase().includes("medicine inventory");
                     return {
                         ...card,
+                        title: isMedicine ? "Inventory" : card.title,
                         metrics,
                         origIndex: index,
                     };
                 })
                 .filter(card => {
                     const titleLower = card.title?.toLowerCase();
-                    return titleLower !== "medicine inventory" && titleLower !== "septic tank";
+                    return titleLower !== "septic tank";
                 });
             setCards(cardsWithIndex);
         } catch (err) {

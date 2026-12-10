@@ -402,6 +402,7 @@ const TITLE_TO_INDEX_MAP = {
   "legal": 16,
   "market": 17,
   "medicine inventory": 18,
+  "inventory": 18,
   "open land": 19,
   "fire": 20,
   "works": 21,
@@ -757,17 +758,31 @@ const isAhilyanagar =
         return;
       }
       const rawCards = res.data?.data || [];
-      const cardsWithIndex = rawCards.map((card, index) => ({
-        ...card,
-        origIndex: index,
-      }));
+      const cardsWithIndex = rawCards.map((card, index) => {
+        const isMedicine =
+          card.code === "MEDI" ||
+          card.title?.trim().toLowerCase() === "medicine inventory" ||
+          card.title?.toLowerCase().includes("medicine inventory");
+        return {
+          ...card,
+          title: isMedicine ? "Inventory" : card.title,
+          origIndex: index,
+        };
+      });
       let configuredCards = cardsWithIndex;
       try {
         configuredCards = filterConfiguredServices(cardsWithIndex, ulbId);
       } catch (e) {
         console.warn("Configuration filter warning:", e);
       }
-      setCards(configuredCards);
+      const renamedCards = configuredCards.map((card) =>
+        card.code === "MEDI" ||
+        card.title?.trim().toLowerCase() === "medicine inventory" ||
+        card.title?.toLowerCase().includes("medicine inventory")
+          ? { ...card, title: "Inventory" }
+          : card
+      );
+      setCards(renamedCards);
     } catch (err) {
       console.error("Dashboard Error:", err);
       const urlHasUlb = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("ulbId");

@@ -36,7 +36,8 @@ const CARD_COLUMNS_MAP = {
   "septic tank": { cols: ["Total Requests", "Approved", "Pending", "Rejected"] },
   "septictank": { cols: ["Total Requests", "Approved", "Pending", "Rejected"] },
   "smart parking": { cols: ["Total Slots", "Occupied", "Available", null] },
-  "medicine inventory": { cols: ["Total Stock", "Issued", "Remaining", null] },
+  "medicine inventory": { cols: ["Total Medicines", "Consumed Medicines", "Expired Medicine", null] },
+  "inventory": { cols: ["Total Medicines", "Consumed Medicines", "Expired Medicine", null] },
   "open land": { cols: ["Total Land", "Encroached", "Free", null] },
   "works": { cols: ["Total Works", "Completed", "Ongoing", "Pending"] },
   "visitor management": {
@@ -486,6 +487,8 @@ export default function CardDetailPage() {
           'grievances': 'CRMD',
           'grievance': 'CRMD',
           'crmd': 'CRMD',
+          'inventory': 'MEDI',
+          'medicine inventory': 'MEDI',
           'septic tank': 'SEPTICTANK',
           'septictank': 'SEPTICTANK',
           'digital library': 'DIGILIBRARY',

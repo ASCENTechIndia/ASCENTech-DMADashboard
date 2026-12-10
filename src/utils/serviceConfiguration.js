@@ -41,6 +41,12 @@ export function filterConfiguredServices(services, corporationId) {
   }
 
   const activeServiceNames = new Set(activeServices);
+  if (activeServiceNames.has("inventory")) {
+    activeServiceNames.add("medicine inventory");
+  }
+  if (activeServiceNames.has("medicine inventory")) {
+    activeServiceNames.add("inventory");
+  }
   const filtered = services.filter((service) =>
     activeServiceNames.has(normalizeServiceName(service.title)),
   );

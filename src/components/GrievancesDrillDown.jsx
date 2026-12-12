@@ -1,32 +1,67 @@
 import { useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { FaClock, FaBuilding, FaCheckCircle, FaTimes } from "react-icons/fa";
-import dummyGrievanceRecords from "../data/dhuleGrievancesData.json";
 
-const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL ||
-  "https://dmadashboardapi.nagarkaryavalinew.com/api";
+const DHULE_UAT_API_BASE =
+  import.meta.env.VITE_DHULE_API_BASE_URL ||
+  "https://dmadashboardapiuat.nagarkaryavalinew.com/api";
 
 const MONTHS_ORDER = [
   "Jan", "Feb", "Mar", "Apr", "May", "Jun",
   "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
 
+const DEFAULT_DEPT_STATUS_ID_MAP = {
+  "birth and death department / जन्म-मृत्यू विभाग": 1,
+  "admin department / प्रशासन विभाग": 2,
+  "property tax department (घरपट्टी विभाग)": 7,
+  "fire department / अग्निशमन विभाग": 10,
+  "encroachment department (अतिक्रमण विभाग).": 19,
+  "town planning department / नगररचना विभाग": 23,
+  "water supply department / पाणीपुरवठा विभाग": 24,
+  "construction department / pwd / बांधकाम विभाग (pwd)": 26,
+  "health administration & management department": 40,
+  "environment department/ पर्यावरण विभाग": 42,
+  "electrical department / विद्युत विभाग": 44,
+};
+
+function normalizeDeptKey(name) {
+  return String(name || "").replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+function getDateRangeParams(fromDate, toDate, month, year) {
+  if (fromDate || toDate) {
+    return { startdt: fromDate || "", enddt: toDate || "" };
+  }
+  if (month && month !== "ALL") {
+    const y = year && year !== "ALL" ? Number(year) : new Date().getFullYear();
+    const mIdx = MONTHS_ORDER.indexOf(month);
+    if (mIdx >= 0) {
+      const lastDay = new Date(y, mIdx + 1, 0).getDate();
+      const mm = String(mIdx + 1).padStart(2, "0");
+      return {
+        startdt: `${y}-${mm}-01`,
+        enddt: `${y}-${mm}-${String(lastDay).padStart(2, "0")}`,
+      };
+    }
+  }
+  if (year && year !== "ALL") {
+    return { startdt: `${year}-01-01`, enddt: `${year}-12-31` };
+  }
+  return { startdt: "", enddt: "" };
+}
+
 function formatComplaintRecord(row, index = 0) {
+  const rawDate = row.received ? String(row.received).slice(0, 10) : "";
   return {
-    id: row.id || `GRV-${index + 1}`,
-    complaintNo: row.complaintNo || "-",
-    complaintDate: row.complaintDate ? String(row.complaintDate).slice(0, 10) : "",
-    month: row.month || "",
-    year: row.year ? String(row.year) : "",
-    department: row.department || "",
-    ward: row.ward || "",
-    name: row.name || "-",
-    pendingAt: row.pendingAt || "-",
-    status: row.status || "Pending",
-    subject: row.subject || "-",
-    address: row.address || "-",
-    remarks: row.remarks || "-",
+    id: `${row.resolved || "CMP"}-${index}`,
+    complaintNo: row.resolved || "-",
+    complaintDate: rawDate,
+    department: String(row.department_name || "-").replace(/\s+/g, " ").trim(),
+    ward: row.prabhag_name || "-",
+    name: row.complName || "-",
+    pendingAt: row.user || "-",
+    status: row.pending || "Pending",
   };
 }
 
@@ -35,18 +70,34 @@ export default function GrievancesDrillDown({
   palette,
   onBack,
 }) {
-  const [selectedDepartment, setSelectedDepartment] = useState(initialFilters.department || "ALL");
+  const [selectedDepartment, setSelectedDepartment] = useState(
+    initialFilters.department ? normalizeDeptKey(initialFilters.department) : "ALL"
+  );
   const [selectedWard, setSelectedWard] = useState(initialFilters.ward || "ALL");
   const [selectedFromDate, setSelectedFromDate] = useState(initialFilters.fromDate || "");
   const [selectedToDate, setSelectedToDate] = useState(initialFilters.toDate || "");
   const [selectedMonth, setSelectedMonth] = useState(initialFilters.month || "ALL");
-  const [selectedYear, setSelectedYear] = useState(initialFilters.year || "2026");
+  const [selectedYear, setSelectedYear] = useState(initialFilters.year || "ALL");
   const [searchText, setSearchText] = useState("");
 
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [selectedRecord, setSelectedRecord] = useState(null);
+
+  const departmentList = useMemo(() => {
+    return initialFilters.departmentList || [];
+  }, [initialFilters.departmentList]);
+
+  const deptMap = useMemo(() => {
+    const map = { ...DEFAULT_DEPT_STATUS_ID_MAP };
+    departmentList.forEach((d) => {
+      if (d.statusId) {
+        map[normalizeDeptKey(d.department)] = d.statusId;
+      }
+    });
+    return map;
+  }, [departmentList]);
 
   // Direct Backend API Call for Pending Grievances List
   useEffect(() => {
@@ -55,46 +106,69 @@ export default function GrievancesDrillDown({
       setLoading(true);
       setError(null);
       try {
-        const params = {
-          ulbId: 1670,
-          status: "Pending",
+        const { startdt, enddt } = getDateRangeParams(
+          selectedFromDate,
+          selectedToDate,
+          selectedMonth,
+          selectedYear
+        );
+
+        const fetchByStatusId = async (statusId) => {
+          const res = await axios.get(`${DHULE_UAT_API_BASE}/dashboard/DhuleDashboardFetch`, {
+            params: {
+              ulbid: 1670,
+              userId: 151,
+              flag: "CRMD",
+              startdt,
+              enddt,
+              status: "PENDING",
+              statusid: statusId,
+            },
+          });
+          if (res.data?.success && Array.isArray(res.data.data)) {
+            return res.data.data;
+          }
+          return [];
         };
-        if (selectedDepartment !== "ALL") params.department = selectedDepartment;
-        if (selectedWard !== "ALL") params.ward = selectedWard;
-        if (selectedFromDate || selectedToDate) {
-          if (selectedFromDate) params.fromDate = selectedFromDate;
-          if (selectedToDate) params.toDate = selectedToDate;
+
+        let rawRows = [];
+        if (selectedDepartment !== "ALL") {
+          const statusId =
+            deptMap[selectedDepartment] ??
+            (initialFilters.department &&
+            normalizeDeptKey(initialFilters.department) === selectedDepartment
+              ? initialFilters.statusId
+              : undefined);
+
+          if (statusId) {
+            rawRows = await fetchByStatusId(statusId);
+          } else {
+            rawRows = [];
+          }
         } else {
-          if (selectedMonth !== "ALL") params.month = selectedMonth;
-          if (selectedYear !== "ALL") params.year = selectedYear;
+          const uniqueIds = Array.from(new Set(Object.values(deptMap).filter(Boolean)));
+          const results = await Promise.all(
+            uniqueIds.map((sid) => fetchByStatusId(sid).catch(() => []))
+          );
+          rawRows = results.flat();
         }
 
-        const res = await axios.get(`${API_BASE_URL}/dashboard/GrievancesPendingDetails`, { params });
         if (!isActive) return;
 
-        if (res.data?.success && Array.isArray(res.data.data)) {
-          setRecords(res.data.data.map(formatComplaintRecord));
-          return;
-        }
-        throw new Error("Invalid API response");
-      } catch (err) {
-        if (!isActive) return;
-        console.warn("GrievancesPendingDetails API fallback to dummy JSON:", err?.message || err);
-        const fallback = dummyGrievanceRecords
-          .filter((item) => {
-            if (item.status !== "Pending") return false;
-            if (selectedDepartment !== "ALL" && item.department !== selectedDepartment) return false;
-            if (selectedWard !== "ALL" && item.ward !== selectedWard) return false;
-            if (selectedFromDate && item.complaintDate < selectedFromDate) return false;
-            if (selectedToDate && item.complaintDate > selectedToDate) return false;
-            if (!selectedFromDate && !selectedToDate) {
-              if (selectedMonth !== "ALL" && item.month !== selectedMonth) return false;
-              if (selectedYear !== "ALL" && item.year !== selectedYear) return false;
-            }
-            return true;
+        // Filter out closed/resolved rows so only pending complaints are listed
+        const pendingRows = rawRows
+          .filter((r) => {
+            const st = String(r.pending || "").trim().toLowerCase();
+            return st !== "close" && st !== "closed" && st !== "resolved";
           })
           .map(formatComplaintRecord);
-        setRecords(fallback);
+
+        setRecords(pendingRows);
+      } catch (err) {
+        if (!isActive) return;
+        console.error("DhuleDashboardFetch Page 2 error:", err);
+        setError(err?.response?.data?.message || err?.message || "Failed to load pending complaints");
+        setRecords([]);
       } finally {
         if (isActive) setLoading(false);
       }
@@ -104,50 +178,76 @@ export default function GrievancesDrillDown({
     return () => {
       isActive = false;
     };
-  }, [selectedDepartment, selectedWard, selectedFromDate, selectedToDate, selectedMonth, selectedYear]);
+  }, [
+    selectedDepartment,
+    selectedFromDate,
+    selectedToDate,
+    selectedMonth,
+    selectedYear,
+    deptMap,
+    initialFilters.department,
+    initialFilters.statusId,
+  ]);
 
   const departmentOptions = useMemo(() => {
-    const source = records.length > 0 ? records : dummyGrievanceRecords;
-    return Array.from(new Set(source.map((r) => r.department).filter(Boolean))).sort();
-  }, [records]);
+    const items = departmentList.map((d) => ({
+      key: normalizeDeptKey(d.department),
+      label: d.department,
+    }));
+    const seen = new Set(items.map((i) => i.key));
+    records.forEach((r) => {
+      const k = normalizeDeptKey(r.department);
+      if (k && !seen.has(k)) {
+        seen.add(k);
+        items.push({ key: k, label: r.department });
+      }
+    });
+    return items;
+  }, [departmentList, records]);
 
   const wardOptions = useMemo(() => {
-    const source = records.length > 0 ? records : dummyGrievanceRecords;
-    const wards = Array.from(new Set(source.map((r) => r.ward).filter(Boolean)));
+    const wards = Array.from(new Set(records.map((r) => r.ward).filter((w) => w && w !== "-")));
     return wards.sort((a, b) => {
-      const na = parseInt(String(a).replace(/\D/g, ""), 10);
-      const nb = parseInt(String(b).replace(/\D/g, ""), 10);
-      if (!isNaN(na) && !isNaN(nb)) return na - nb;
+      const na = parseInt(String(a), 10);
+      const nb = parseInt(String(b), 10);
+      if (!isNaN(na) && !isNaN(nb) && String(na) === a && String(nb) === b) return na - nb;
       return String(a).localeCompare(String(b));
     });
   }, [records]);
 
   const yearOptions = useMemo(() => {
-    const source = records.length > 0 ? records : dummyGrievanceRecords;
-    return Array.from(new Set(source.map((r) => r.year).filter(Boolean))).sort(
-      (a, b) => Number(b) - Number(a)
+    const years = Array.from(
+      new Set(
+        records
+          .map((r) => (r.complaintDate ? r.complaintDate.slice(0, 4) : ""))
+          .filter(Boolean)
+      )
     );
-  }, [records]);
-
-  const monthOptions = useMemo(() => {
-    const source = records.length > 0 ? records : dummyGrievanceRecords;
-    return Array.from(new Set(source.map((r) => r.month).filter(Boolean))).sort(
-      (a, b) => MONTHS_ORDER.indexOf(a) - MONTHS_ORDER.indexOf(b)
-    );
+    return years.sort((a, b) => Number(b) - Number(a));
   }, [records]);
 
   const filteredRecords = useMemo(() => {
     const q = searchText.trim().toLowerCase();
-    if (!q) return records;
-    return records.filter(
-      (item) =>
-        item.complaintNo?.toLowerCase().includes(q) ||
-        item.name?.toLowerCase().includes(q) ||
-        item.ward?.toLowerCase().includes(q) ||
-        item.pendingAt?.toLowerCase().includes(q) ||
-        item.department?.toLowerCase().includes(q)
-    );
-  }, [records, searchText]);
+    return records.filter((item) => {
+      if (selectedWard !== "ALL" && item.ward !== selectedWard) return false;
+      if (q) {
+        const hit =
+          item.complaintNo?.toLowerCase().includes(q) ||
+          item.name?.toLowerCase().includes(q) ||
+          item.ward?.toLowerCase().includes(q) ||
+          item.pendingAt?.toLowerCase().includes(q) ||
+          item.department?.toLowerCase().includes(q);
+        if (!hit) return false;
+      }
+      return true;
+    });
+  }, [records, selectedWard, searchText]);
+
+  const activeDepartmentLabel = useMemo(() => {
+    if (selectedDepartment === "ALL") return "All Departments";
+    const found = departmentOptions.find((d) => d.key === selectedDepartment);
+    return found ? found.label : selectedDepartment;
+  }, [selectedDepartment, departmentOptions]);
 
   const handleFromDateChange = (val) => {
     setSelectedFromDate(val);
@@ -205,18 +305,22 @@ export default function GrievancesDrillDown({
             <select
               id="grv-dd-dept"
               className="cd-ilh-select"
+              style={{ maxWidth: "240px" }}
               value={selectedDepartment}
-              onChange={(e) => setSelectedDepartment(e.target.value)}
+              onChange={(e) => {
+                setSelectedDepartment(e.target.value);
+                setSelectedWard("ALL");
+              }}
             >
               <option value="ALL">All Departments</option>
               {departmentOptions.map((d) => (
-                <option key={d} value={d}>{d}</option>
+                <option key={d.key} value={d.key}>{d.label}</option>
               ))}
             </select>
           </div>
 
           <div className="cd-ilh-filter-group">
-            <label htmlFor="grv-dd-ward" className="cd-ilh-filter-label">Ward</label>
+            <label htmlFor="grv-dd-ward" className="cd-ilh-filter-label">Prabhag / Ward</label>
             <select
               id="grv-dd-ward"
               className="cd-ilh-select"
@@ -260,12 +364,12 @@ export default function GrievancesDrillDown({
               value={selectedMonth}
               onChange={(e) => {
                 setSelectedFromDate("");
-    setSelectedToDate("");
+                setSelectedToDate("");
                 setSelectedMonth(e.target.value);
               }}
             >
               <option value="ALL">All Months</option>
-              {monthOptions.map((m) => (
+              {MONTHS_ORDER.map((m) => (
                 <option key={m} value={m}>{m}</option>
               ))}
             </select>
@@ -279,7 +383,7 @@ export default function GrievancesDrillDown({
               value={selectedYear}
               onChange={(e) => {
                 setSelectedFromDate("");
-    setSelectedToDate("");
+                setSelectedToDate("");
                 setSelectedYear(e.target.value);
               }}
             >
@@ -329,11 +433,11 @@ export default function GrievancesDrillDown({
           </div>
           <div className="cd-stat-content">
             <div className="cd-stat-col-tag" style={{ color: "#2f6fed" }}>Department</div>
-            <div className="cd-stat-value" style={{ color: "#2f6fed", fontSize: "16px" }}>
-              {selectedDepartment === "ALL" ? "All Departments" : selectedDepartment}
+            <div className="cd-stat-value" style={{ color: "#2f6fed", fontSize: "15px" }}>
+              {activeDepartmentLabel}
             </div>
             <div className="cd-stat-label">
-              {selectedWard === "ALL" ? "All Wards" : selectedWard}
+              {selectedWard === "ALL" ? "All Wards" : `Ward: ${selectedWard}`}
             </div>
           </div>
         </div>
@@ -395,16 +499,17 @@ export default function GrievancesDrillDown({
                   <th>Sr. No.</th>
                   <th>Complaint No</th>
                   <th>Complaint Date</th>
-                  <th>Name</th>
-                  <th>Department</th>
-                  <th>Ward</th>
+                  <th>Complaint Name</th>
+                  <th>Department Name</th>
+                  <th>Prabhag / Ward</th>
                   <th>Pending at (Employee Name)</th>
+                  <th>Status</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredRecords.length === 0 ? (
                   <tr>
-                    <td colSpan={7} style={{ textAlign: "center", padding: "32px 12px", color: "#64748b" }}>
+                    <td colSpan={8} style={{ textAlign: "center", padding: "32px 12px", color: "#64748b" }}>
                       No pending complaints found for the selected filters.
                     </td>
                   </tr>
@@ -431,11 +536,14 @@ export default function GrievancesDrillDown({
                         </a>
                       </td>
                       <td style={{ whiteSpace: "nowrap" }}>{rec.complaintDate}</td>
-                      <td style={{ fontWeight: 700, color: "#102a6b" }}>{rec.name}</td>
+                      <td style={{ fontWeight: 700, color: "#102a6b", maxWidth: "280px" }}>{rec.name}</td>
                       <td>{rec.department}</td>
                       <td>{rec.ward}</td>
                       <td>
                         <span className="cd-badge cd-badge--medium">{rec.pendingAt}</span>
+                      </td>
+                      <td>
+                        <span className="cd-badge cd-badge--low">{rec.status}</span>
                       </td>
                     </tr>
                   ))
@@ -476,32 +584,24 @@ export default function GrievancesDrillDown({
                   <span className="cd-ilh-detail-value">{selectedRecord.complaintDate}</span>
                 </div>
                 <div className="cd-ilh-detail-item">
-                  <span className="cd-ilh-detail-label">Complainant Name</span>
-                  <span className="cd-ilh-detail-value">{selectedRecord.name}</span>
+                  <span className="cd-ilh-detail-label">Department Name</span>
+                  <span className="cd-ilh-detail-value">{selectedRecord.department}</span>
+                </div>
+                <div className="cd-ilh-detail-item">
+                  <span className="cd-ilh-detail-label">Prabhag / Ward</span>
+                  <span className="cd-ilh-detail-value">{selectedRecord.ward}</span>
                 </div>
                 <div className="cd-ilh-detail-item">
                   <span className="cd-ilh-detail-label">Pending at (Employee Name)</span>
                   <span className="cd-ilh-detail-value">{selectedRecord.pendingAt}</span>
                 </div>
                 <div className="cd-ilh-detail-item">
-                  <span className="cd-ilh-detail-label">Department</span>
-                  <span className="cd-ilh-detail-value">{selectedRecord.department}</span>
-                </div>
-                <div className="cd-ilh-detail-item">
-                  <span className="cd-ilh-detail-label">Ward</span>
-                  <span className="cd-ilh-detail-value">{selectedRecord.ward}</span>
+                  <span className="cd-ilh-detail-label">Status</span>
+                  <span className="cd-ilh-detail-value">{selectedRecord.status}</span>
                 </div>
                 <div className="cd-ilh-detail-item cd-ilh-detail-item--full">
-                  <span className="cd-ilh-detail-label">Subject</span>
-                  <span className="cd-ilh-detail-value">{selectedRecord.subject}</span>
-                </div>
-                <div className="cd-ilh-detail-item cd-ilh-detail-item--full">
-                  <span className="cd-ilh-detail-label">Location / Address</span>
-                  <span className="cd-ilh-detail-value">{selectedRecord.address}</span>
-                </div>
-                <div className="cd-ilh-detail-item cd-ilh-detail-item--full">
-                  <span className="cd-ilh-detail-label">Remarks</span>
-                  <span className="cd-ilh-detail-value">{selectedRecord.remarks}</span>
+                  <span className="cd-ilh-detail-label">Complaint Name</span>
+                  <span className="cd-ilh-detail-value">{selectedRecord.name}</span>
                 </div>
               </div>
             </div>

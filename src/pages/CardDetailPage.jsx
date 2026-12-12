@@ -12,6 +12,7 @@ import AdvertisementDrillDown from "../components/AdvertisementDrillDown";
 import dummyAdvertisementRecords from "../data/dhuleAdvertisementData.json";
 import GrievancesDrillDown from "../components/GrievancesDrillDown";
 import dummyGrievanceRecords from "../data/dhuleGrievancesData.json";
+import dummyMarketLicenseRecords from "../data/dhuleMarketLicenseData.json";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "https://dmadashboardapi.nagarkaryavalinew.com/api";
 const CARD_COLUMNS_MAP = {
@@ -498,6 +499,7 @@ export default function CardDetailPage() {
   const isDhuleIllegalHoarding = ulbId === 1670 && (titleKey === "illegal hording" || titleKey === "illegal hoarding");
   const isDhuleAdvertisement = ulbId === 1670 && titleKey === "advertisement";
   const isDhuleGrievances = ulbId === 1670 && (titleKey === "grievances" || titleKey === "grievance" || titleKey === "crmd");
+  const isDhuleMarket = ulbId === 1670 && (titleKey === "market" || titleKey === "market license");
   const colConfig = CARD_COLUMNS_MAP[titleKey] || null;
   const cols = colConfig ? colConfig.cols : DEFAULT_COLS;
   const activeCols = cols.filter(Boolean);
@@ -866,6 +868,90 @@ export default function CardDetailPage() {
     );
   }, [grvDeptRows]);
 
+  // Dhule (ulbId === 1670) Market License Status tab, filters (Ward & Month) & direct API call
+  const [mrkTab, setMrkTab] = useState("Market Summary");
+  const [mrkWard, setMrkWard] = useState("ALL");
+  const [mrkMonth, setMrkMonth] = useState("Nov");
+  const [mrkStatusRows, setMrkStatusRows] = useState([]);
+  const [mrkLoading, setMrkLoading] = useState(false);
+
+  const mrkWardOptions = useMemo(() => {
+    const wards = Array.from(new Set(dummyMarketLicenseRecords.map((r) => r.ward).filter(Boolean)));
+    return wards.sort((a, b) => {
+      const na = parseInt(a.replace(/\D/g, ""), 10);
+      const nb = parseInt(b.replace(/\D/g, ""), 10);
+      if (!isNaN(na) && !isNaN(nb)) return na - nb;
+      return a.localeCompare(b);
+    });
+  }, []);
+
+  const mrkMonthOptions = useMemo(() => {
+    return Array.from(new Set(dummyMarketLicenseRecords.map((r) => r.month).filter(Boolean))).sort(
+      (a, b) => ilhMonthsOrder.indexOf(a) - ilhMonthsOrder.indexOf(b)
+    );
+  }, []);
+
+  // Direct Backend API Call for Market License Status (Ward & Month)
+  useEffect(() => {
+    if (!isDhuleMarket || mrkTab !== "Status") return;
+    let isActive = true;
+    const fetchMarketStatus = async () => {
+      setMrkLoading(true);
+      try {
+        const params = { ulbId: 1670 };
+        if (mrkWard !== "ALL") params.ward = mrkWard;
+        if (mrkMonth !== "ALL") params.month = mrkMonth;
+
+        const res = await axios.get(`${API_BASE_URL}/dashboard/MarketLicenseStatus`, { params });
+        if (!isActive) return;
+
+        if (res.data?.success && Array.isArray(res.data.data)) {
+          setMrkStatusRows(
+            res.data.data.map((r) => ({
+              ward: r.ward ? (String(r.ward).toLowerCase().startsWith("ward") ? String(r.ward) : `Ward ${r.ward}`) : "-",
+              received: Number(r.received ?? r.totalReceived) || 0,
+            }))
+          );
+          return;
+        }
+        throw new Error("Invalid API response");
+      } catch (err) {
+        if (!isActive) return;
+        console.warn("MarketLicenseStatus API fallback to dummy JSON:", err?.message || err);
+        const filtered = dummyMarketLicenseRecords.filter((item) => {
+          if (mrkWard !== "ALL" && item.ward !== mrkWard) return false;
+          if (mrkMonth !== "ALL" && item.month !== mrkMonth) return false;
+          return true;
+        });
+
+        const targetWards = mrkWard === "ALL" ? mrkWardOptions : [mrkWard];
+        setMrkStatusRows(
+          targetWards.map((ward) => ({
+            ward,
+            received: filtered
+              .filter((r) => r.ward === ward)
+              .reduce((sum, r) => sum + (Number(r.received) || 1), 0),
+          }))
+        );
+      } finally {
+        if (isActive) setMrkLoading(false);
+      }
+    };
+    fetchMarketStatus();
+    return () => {
+      isActive = false;
+    };
+  }, [isDhuleMarket, mrkTab, mrkWard, mrkMonth, mrkWardOptions]);
+
+  const mrkStatusTotals = useMemo(() => {
+    return mrkStatusRows.reduce(
+      (acc, r) => ({
+        received: acc.received + r.received,
+      }),
+      { received: 0 }
+    );
+  }, [mrkStatusRows]);
+
   useEffect(() => {
     const fetchData = async () => {
       setLoading(true);
@@ -1185,6 +1271,7 @@ export default function CardDetailPage() {
             palette={palette}
             onBack={() => setGrvDrillDownFilters(null)}
           />
+
         ) : (
           <>
         <div className="cd-section-header">
@@ -1216,6 +1303,24 @@ export default function CardDetailPage() {
                   onClick={() => setAdvTab("Temporary Hoarding")}
                 >
                   2. Temporary Hoarding
+                </button>
+              </div>
+            )}
+            {isDhuleMarket && (
+              <div className="cd-adv-tabs cd-adv-tabs--header">
+                <button
+                  type="button"
+                  className={`cd-adv-tab ${mrkTab === "Market Summary" ? "active" : ""}`}
+                  onClick={() => setMrkTab("Market Summary")}
+                >
+                  Market Summary
+                </button>
+                <button
+                  type="button"
+                  className={`cd-adv-tab ${mrkTab === "Status" ? "active" : ""}`}
+                  onClick={() => setMrkTab("Status")}
+                >
+                  Status
                 </button>
               </div>
             )}
@@ -1325,7 +1430,7 @@ export default function CardDetailPage() {
                       <rect x="3" y="3" width="18" height="18" rx="2" />
                       <path d="M3 9h18M3 15h18M9 3v18" />
                     </svg>
-                    {isDhuleIllegalHoarding || isDhuleAdvertisement ? `${title} - Office Wise Summary` : isDhuleGrievances ? `${title} - Department Wise Summary` : `${title} - Monthly Summary`}
+                    {isDhuleIllegalHoarding || isDhuleAdvertisement ? `${title} - Office Wise Summary` : isDhuleGrievances ? `${title} - Department Wise Summary` : isDhuleMarket && mrkTab === "Status" ? `${title} License - Status` : `${title} - Monthly Summary`}
                   </h3>
                   <span className="cd-table-count">
                     {isDhuleIllegalHoarding
@@ -1334,6 +1439,8 @@ export default function CardDetailPage() {
                       ? advTab
                       : isDhuleGrievances
                       ? formatPeriodLabel(grvFromDate, grvToDate, grvMonth, grvYear)
+                      : isDhuleMarket && mrkTab === "Status"
+                      ? (mrkMonth === "ALL" ? "All Months" : mrkMonth)
                       : (activeMonth ? activeMonth : `${tableRows.length} Month${tableRows.length !== 1 ? 's' : ''}`)}
                   </span>
                 </div>
@@ -1655,6 +1762,50 @@ export default function CardDetailPage() {
                     )}
                   </div>
                 )}
+                {isDhuleMarket && mrkTab === "Status" && (
+                  <div className="cd-ilh-table-filters">
+                    <div className="cd-ilh-filter-group">
+                      <label htmlFor="mrk-ward" className="cd-ilh-filter-label">Ward</label>
+                      <select
+                        id="mrk-ward"
+                        className="cd-ilh-select"
+                        value={mrkWard}
+                        onChange={(e) => setMrkWard(e.target.value)}
+                      >
+                        <option value="ALL">All Wards</option>
+                        {mrkWardOptions.map((w) => (
+                          <option key={w} value={w}>{w}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="cd-ilh-filter-group">
+                      <label htmlFor="mrk-month" className="cd-ilh-filter-label">Month</label>
+                      <select
+                        id="mrk-month"
+                        className="cd-ilh-select"
+                        value={mrkMonth}
+                        onChange={(e) => setMrkMonth(e.target.value)}
+                      >
+                        <option value="ALL">All Months</option>
+                        {mrkMonthOptions.map((m) => (
+                          <option key={m} value={m}>{m}</option>
+                        ))}
+                      </select>
+                    </div>
+                    {(mrkWard !== "ALL" || mrkMonth !== "Nov") && (
+                      <button
+                        type="button"
+                        className="cd-ilh-reset-btn"
+                        onClick={() => {
+                          setMrkWard("ALL");
+                          setMrkMonth("Nov");
+                        }}
+                      >
+                        Reset
+                      </button>
+                    )}
+                  </div>
+                )}
                 <div className="cd-table-wrap">
                   {isDhuleIllegalHoarding ? (
                     <table className="cd-table">
@@ -1894,6 +2045,35 @@ export default function CardDetailPage() {
                         )}
                       </tbody>
                     </table>
+                  ) : isDhuleMarket && mrkTab === "Status" ? (
+                    <table className="cd-table">
+                      <thead>
+                        <tr>
+                          <th>Ward</th>
+                          <th style={{ textAlign: "right" }}>Received</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {mrkLoading ? (
+                          <tr><td colSpan={2} style={{ textAlign: "center", padding: "18px", color: "#64748b" }}>Loading Status...</td></tr>
+                        ) : mrkStatusRows.length === 0 ? (
+                          <tr><td colSpan={2} style={{ textAlign: "center", padding: "24px", color: "#64748b" }}>No records found for selected filters.</td></tr>
+                        ) : mrkStatusRows.map((row) => (
+                          <tr key={row.ward}>
+                            <td style={{ fontWeight: 600 }}>{row.ward}</td>
+                            <td style={{ textAlign: "right" }}>
+                              <span className="cd-table-value" style={{ fontWeight: 700 }}>{row.received}</span>
+                            </td>
+                          </tr>
+                        ))}
+                        {!mrkLoading && mrkStatusRows.length > 0 && (
+                          <tr style={{ fontWeight: "bold", background: "#f8fafc" }}>
+                            <td style={{ color: "#000" }}>Total</td>
+                            <td style={{ textAlign: "right", color: "#000" }}>{mrkStatusTotals.received}</td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
                   ) : (
                   <table className="cd-table">
                     <thead>
@@ -2001,6 +2181,8 @@ export default function CardDetailPage() {
                       ? `Monthly Trend - ${advTab} (${formatPeriodLabel(advFromDate, advToDate, advMonth, advYear)})`
                       : isDhuleGrievances
                       ? `Monthly Trend - ${formatPeriodLabel(grvFromDate, grvToDate, grvMonth, grvYear)}`
+                      : isDhuleMarket && mrkTab === "Status"
+                      ? `Status Trend - ${mrkMonth === "ALL" ? "All Months" : mrkMonth}`
                       : `Monthly Trend - ${activeMonth ? activeMonth : "All Months"}`}
                   </h3>
                   <div className="cd-chart-controls" style={{ display: 'flex', gap: '8px' }}>
@@ -2063,6 +2245,18 @@ export default function CardDetailPage() {
                       { name: "Total", data: grvDeptRows.map((r) => r.total) },
                       { name: "Resolved", data: grvDeptRows.map((r) => r.resolved) },
                       { name: "Pending", data: grvDeptRows.map((r) => r.pending) },
+                    ]}
+                  />
+                ) : isDhuleMarket && mrkTab === "Status" ? (
+                  <BarChart
+                    cols={["Received"]}
+                    metrics={metrics}
+                    color={color}
+                    months={mrkStatusRows.map((r) => (String(r.ward).toLowerCase().startsWith("ward") ? r.ward : `Ward ${r.ward}`))}
+                    apiData={apiData}
+                    chartType={chartType}
+                    customSeries={[
+                      { name: "Received", data: mrkStatusRows.map((r) => r.received) },
                     ]}
                   />
                 ) : (

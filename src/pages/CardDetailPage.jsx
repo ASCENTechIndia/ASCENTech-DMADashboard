@@ -1526,7 +1526,7 @@ export default function CardDetailPage() {
                         ))}
                       </select>
                     </div>
-                    <div className="cd-ilh-filter-group">
+                    {/* <div className="cd-ilh-filter-group">
                       <label htmlFor="adv-from-date" className="cd-ilh-filter-label">From Date</label>
                       <input
                         id="adv-from-date"
@@ -1557,7 +1557,7 @@ export default function CardDetailPage() {
                           }
                         }}
                       />
-                    </div>
+                    </div> */}
                     <div className="cd-ilh-filter-group">
                       <label htmlFor="adv-month" className="cd-ilh-filter-label">Month</label>
                       <select
@@ -1570,13 +1570,13 @@ export default function CardDetailPage() {
                           setAdvMonth(e.target.value);
                         }}
                       >
-                        <option value="ALL">All Months</option>
+                        {/* <option value="ALL">All Months</option> */}
                         {ilhMonthsOrder.map((m) => (
                           <option key={m} value={m}>{m}</option>
                         ))}
                       </select>
                     </div>
-                    <div className="cd-ilh-filter-group">
+                    {/* <div className="cd-ilh-filter-group">
                       <label htmlFor="adv-year" className="cd-ilh-filter-label">Year</label>
                       <select
                         id="adv-year"
@@ -1593,7 +1593,7 @@ export default function CardDetailPage() {
                           <option key={y} value={y}>{y}</option>
                         ))}
                       </select>
-                    </div>
+                    </div> */}
                     {(advWard !== "ALL" || advFromDate !== "" || advToDate !== "" || advMonth !== advDefaultMonth || advYear !== "ALL") && (
                       <button
                         type="button"

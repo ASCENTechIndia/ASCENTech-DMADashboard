@@ -12,7 +12,6 @@ import AdvertisementDrillDown from "../components/AdvertisementDrillDown";
 
 import GrievancesDrillDown from "../components/GrievancesDrillDown";
 const DHULE_UAT_API_BASE = import.meta.env.VITE_DHULE_API_BASE_URL || "https://dmadashboardapiuat.nagarkaryavalinew.com/api";
-import dummyMarketLicenseRecords from "../data/dhuleMarketLicenseData.json";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "https://dmadashboardapi.nagarkaryavalinew.com/api";
 const CARD_COLUMNS_MAP = {
@@ -849,71 +848,62 @@ export default function CardDetailPage() {
     );
   }, [grvDeptRows]);
 
-  // Dhule (ulbId === 1670) Market License Status tab, filters (Ward & Month) & direct API call
+  // Dhule (ulbId === 1670) Market License Status tab, filters (Ward & Month) & live UAT API call
+  const mrkDefaultMonth = ilhMonthsOrder[new Date().getMonth()] || "Nov";
   const [mrkTab, setMrkTab] = useState("Market Summary");
   const [mrkWard, setMrkWard] = useState("ALL");
-  const [mrkMonth, setMrkMonth] = useState("Nov");
-  const [mrkStatusRows, setMrkStatusRows] = useState([]);
+  const [mrkMonth, setMrkMonth] = useState(mrkDefaultMonth);
+  const [mrkRawRows, setMrkRawRows] = useState([]);
   const [mrkLoading, setMrkLoading] = useState(false);
 
-  const mrkWardOptions = useMemo(() => {
-    const wards = Array.from(new Set(dummyMarketLicenseRecords.map((r) => r.ward).filter(Boolean)));
-    return wards.sort((a, b) => {
-      const na = parseInt(a.replace(/\D/g, ""), 10);
-      const nb = parseInt(b.replace(/\D/g, ""), 10);
-      if (!isNaN(na) && !isNaN(nb)) return na - nb;
-      return a.localeCompare(b);
-    });
-  }, []);
+  const mrkMonthOptions = ilhMonthsOrder;
 
-  const mrkMonthOptions = useMemo(() => {
-    return Array.from(new Set(dummyMarketLicenseRecords.map((r) => r.month).filter(Boolean))).sort(
-      (a, b) => ilhMonthsOrder.indexOf(a) - ilhMonthsOrder.indexOf(b)
-    );
-  }, []);
-
-  // Direct Backend API Call for Market License Status (Ward & Month)
   useEffect(() => {
     if (!isDhuleMarket || mrkTab !== "Status") return;
     let isActive = true;
     const fetchMarketStatus = async () => {
       setMrkLoading(true);
       try {
-        const params = { ulbId: 1670 };
-        if (mrkWard !== "ALL") params.ward = mrkWard;
-        if (mrkMonth !== "ALL") params.month = mrkMonth;
-
-        const res = await axios.get(`${API_BASE_URL}/dashboard/MarketLicenseStatus`, { params });
+        const res = await axios.get(
+          `${DHULE_UAT_API_BASE}/dashboard/DhuleDashboardFetch`,
+          {
+            params: {
+              ulbid: 1670,
+              userId: 151,
+              flag: "MARKET",
+              startdt: "",
+              enddt: "",
+              status: mrkMonth !== "ALL" ? "MONTH" : "",
+              statusid: mrkMonth !== "ALL" ? mrkMonth.toUpperCase() : "",
+            },
+          }
+        );
         if (!isActive) return;
 
         if (res.data?.success && Array.isArray(res.data.data)) {
-          setMrkStatusRows(
-            res.data.data.map((r) => ({
-              ward: r.ward ? (String(r.ward).toLowerCase().startsWith("ward") ? String(r.ward) : `Ward ${r.ward}`) : "-",
-              received: Number(r.received ?? r.totalReceived) || 0,
-            }))
-          );
+          const mapped = res.data.data.map((r) => {
+            const rawWard = r.ward_name != null ? String(r.ward_name).trim() : "-";
+            return {
+              ward: /^\d+$/.test(rawWard) ? `Ward ${rawWard}` : rawWard,
+              received: Number(r.received_applications) || 0,
+            };
+          });
+          mapped.sort((a, b) => {
+            const na = parseInt(a.ward.replace(/\D/g, ""), 10);
+            const nb = parseInt(b.ward.replace(/\D/g, ""), 10);
+            if (!Number.isNaN(na) && !Number.isNaN(nb)) return na - nb;
+            if (!Number.isNaN(na)) return -1;
+            if (!Number.isNaN(nb)) return 1;
+            return a.ward.localeCompare(b.ward);
+          });
+          setMrkRawRows(mapped);
           return;
         }
-        throw new Error("Invalid API response");
+        setMrkRawRows([]);
       } catch (err) {
         if (!isActive) return;
-        console.warn("MarketLicenseStatus API fallback to dummy JSON:", err?.message || err);
-        const filtered = dummyMarketLicenseRecords.filter((item) => {
-          if (mrkWard !== "ALL" && item.ward !== mrkWard) return false;
-          if (mrkMonth !== "ALL" && item.month !== mrkMonth) return false;
-          return true;
-        });
-
-        const targetWards = mrkWard === "ALL" ? mrkWardOptions : [mrkWard];
-        setMrkStatusRows(
-          targetWards.map((ward) => ({
-            ward,
-            received: filtered
-              .filter((r) => r.ward === ward)
-              .reduce((sum, r) => sum + (Number(r.received) || 1), 0),
-          }))
-        );
+        console.error("Dhule Market Status API failed:", err?.message || err);
+        setMrkRawRows([]);
       } finally {
         if (isActive) setMrkLoading(false);
       }
@@ -922,7 +912,16 @@ export default function CardDetailPage() {
     return () => {
       isActive = false;
     };
-  }, [isDhuleMarket, mrkTab, mrkWard, mrkMonth, mrkWardOptions]);
+  }, [isDhuleMarket, mrkTab, mrkMonth]);
+
+  const mrkWardOptions = useMemo(() => {
+    return Array.from(new Set(mrkRawRows.map((r) => r.ward).filter((w) => w && w !== "-")));
+  }, [mrkRawRows]);
+
+  const mrkStatusRows = useMemo(() => {
+    if (mrkWard === "ALL") return mrkRawRows;
+    return mrkRawRows.filter((r) => r.ward === mrkWard);
+  }, [mrkRawRows, mrkWard]);
 
   const mrkStatusTotals = useMemo(() => {
     return mrkStatusRows.reduce(
@@ -1720,7 +1719,10 @@ export default function CardDetailPage() {
                         id="mrk-month"
                         className="cd-ilh-select"
                         value={mrkMonth}
-                        onChange={(e) => setMrkMonth(e.target.value)}
+                        onChange={(e) => {
+                          setMrkMonth(e.target.value);
+                          setMrkWard("ALL");
+                        }}
                       >
                         <option value="ALL">All Months</option>
                         {mrkMonthOptions.map((m) => (
@@ -1728,13 +1730,13 @@ export default function CardDetailPage() {
                         ))}
                       </select>
                     </div>
-                    {(mrkWard !== "ALL" || mrkMonth !== "Nov") && (
+                    {(mrkWard !== "ALL" || mrkMonth !== mrkDefaultMonth) && (
                       <button
                         type="button"
                         className="cd-ilh-reset-btn"
                         onClick={() => {
                           setMrkWard("ALL");
-                          setMrkMonth("Nov");
+                          setMrkMonth(mrkDefaultMonth);
                         }}
                       >
                         Reset
@@ -2268,7 +2270,7 @@ export default function CardDetailPage() {
                     cols={["Received"]}
                     metrics={metrics}
                     color={color}
-                    months={mrkStatusRows.map((r) => (String(r.ward).toLowerCase().startsWith("ward") ? r.ward : `Ward ${r.ward}`))}
+                    months={mrkStatusRows.map((r) => r.ward)}
                     apiData={apiData}
                     chartType={chartType}
                     customSeries={[

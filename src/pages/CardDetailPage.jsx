@@ -845,21 +845,14 @@ export default function CardDetailPage() {
     );
   }, [mrkRawRows]);
 
-  // Dhule (ulbId === 1670) Bombay Nursing summary table filters, chart & live API call
-  const [bnaFromDate, setBnaFromDate] = useState("");
-  const [bnaToDate, setBnaToDate] = useState("");
-  const [bnaMonth, setBnaMonth] = useState("ALL");
-  const [bnaYear, setBnaYear] = useState("ALL");
+  // Dhule (ulbId === 1670) Bombay Nursing summary table, chart & live API call
   const [bnaDrillDownFilters, setBnaDrillDownFilters] = useState(null);
   const [bnaWardRows, setBnaWardRows] = useState([]);
   const [bnaLoading, setBnaLoading] = useState(false);
 
-  const bnaYearOptions = useMemo(() => {
-    const currentYear = new Date().getFullYear();
-    return Array.from({ length: 5 }, (_, idx) => String(currentYear - idx));
-  }, []);
-
-  const bnaMonthOptions = ilhMonthsOrder;
+  const bnaSelectedMonthCode = activeMonth
+    ? activeMonth.trim().slice(0, 3).toUpperCase()
+    : "ALL";
 
   useEffect(() => {
     if (!isDhuleBombayNursing) return;
@@ -867,25 +860,6 @@ export default function CardDetailPage() {
     const fetchBnaSummary = async () => {
       setBnaLoading(true);
       try {
-        let startdt = "";
-        let enddt = "";
-        if (bnaFromDate || bnaToDate) {
-          startdt = bnaFromDate || "";
-          enddt = bnaToDate || "";
-        } else if (bnaMonth !== "ALL") {
-          const mIdx = ilhMonthsOrder.indexOf(bnaMonth);
-          if (mIdx >= 0) {
-            const targetYear = bnaYear !== "ALL" ? Number(bnaYear) : new Date().getFullYear();
-            const mm = String(mIdx + 1).padStart(2, "0");
-            const lastDay = new Date(targetYear, mIdx + 1, 0).getDate();
-            startdt = `${targetYear}-${mm}-01`;
-            enddt = `${targetYear}-${mm}-${String(lastDay).padStart(2, "0")}`;
-          }
-        } else if (bnaYear !== "ALL") {
-          startdt = `${bnaYear}-01-01`;
-          enddt = `${bnaYear}-12-31`;
-        }
-
         const res = await axios.get(
           `${DHULE_PREPROD_API_BASE}/dashboard/DhuleDashboardFetch`,
           {
@@ -893,10 +867,10 @@ export default function CardDetailPage() {
               ulbid: 1670,
               userId: 151,
               flag: "BNA",
-              startdt,
-              enddt,
+              startdt: "",
+              enddt: "",
               status: "",
-              statusid: "",
+              statusid: bnaSelectedMonthCode,
             },
           }
         );
@@ -925,7 +899,7 @@ export default function CardDetailPage() {
     return () => {
       isActive = false;
     };
-  }, [isDhuleBombayNursing, bnaFromDate, bnaToDate, bnaMonth, bnaYear]);
+  }, [isDhuleBombayNursing, bnaSelectedMonthCode]);
 
   const bnaTotals = useMemo(() => {
     return bnaWardRows.reduce(
@@ -1335,7 +1309,7 @@ export default function CardDetailPage() {
                 style={{ "--focus-color": palette.main }}
               >
                 <option value="">All Months</option>
-                {displayMonths.map(m => (
+                {(isDhuleBombayNursing ? ilhMonthsOrder : displayMonths).map(m => (
                   <option key={m} value={m}>{m}</option>
                 ))}
               </select>
@@ -1347,7 +1321,7 @@ export default function CardDetailPage() {
             </div>
           </div>
         </div>
-        {!(isDhuleIllegalHoarding || isDhuleGrievances || (isDhuleMarket && mrkTab === "Status")) && (
+        {!(isDhuleIllegalHoarding || isDhuleGrievances || isDhuleBombayNursing || (isDhuleMarket && mrkTab === "Status")) && (
         <div className="cd-stats-grid">
           {statCards.map((sc, i) => {
             const numVal = Number(String(sc.value).replace(/,/g, ""));
@@ -1444,98 +1418,12 @@ export default function CardDetailPage() {
                       : isDhuleGrievances
                       ? (activeMonth || "All Months")
                       : isDhuleBombayNursing
-                      ? formatPeriodLabel(bnaFromDate, bnaToDate, bnaMonth, bnaYear)
+                      ? (activeMonth || "All Months")
                       : isDhuleMarket && mrkTab === "Status"
                       ? (activeMonth || "All Months")
                       : (activeMonth ? activeMonth : `${tableRows.length} Month${tableRows.length !== 1 ? 's' : ''}`)}
                   </span>
                 </div>
-                {isDhuleBombayNursing && (
-                  <div className="cd-ilh-table-filters">
-                    <div className="cd-ilh-filter-group">
-                      <label htmlFor="bna-from-date" className="cd-ilh-filter-label">From Date</label>
-                      <input
-                        id="bna-from-date"
-                        type="date"
-                        className="cd-ilh-input"
-                        value={bnaFromDate}
-                        onChange={(e) => {
-                          setBnaFromDate(e.target.value);
-                          if (e.target.value) {
-                            setBnaMonth("ALL");
-                            setBnaYear("ALL");
-                          }
-                        }}
-                      />
-                    </div>
-                    <div className="cd-ilh-filter-group">
-                      <label htmlFor="bna-to-date" className="cd-ilh-filter-label">To Date</label>
-                      <input
-                        id="bna-to-date"
-                        type="date"
-                        className="cd-ilh-input"
-                        value={bnaToDate}
-                        onChange={(e) => {
-                          setBnaToDate(e.target.value);
-                          if (e.target.value) {
-                            setBnaMonth("ALL");
-                            setBnaYear("ALL");
-                          }
-                        }}
-                      />
-                    </div>
-                    <div className="cd-ilh-filter-group">
-                      <label htmlFor="bna-month" className="cd-ilh-filter-label">Month</label>
-                      <select
-                        id="bna-month"
-                        className="cd-ilh-select"
-                        value={bnaMonth}
-                        onChange={(e) => {
-                          setBnaFromDate("");
-                          setBnaToDate("");
-                          setBnaMonth(e.target.value);
-                        }}
-                      >
-                        <option value="ALL">All Months</option>
-                        {bnaMonthOptions.map((m) => (
-                          <option key={m} value={m}>{m}</option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="cd-ilh-filter-group">
-                      <label htmlFor="bna-year" className="cd-ilh-filter-label">Year</label>
-                      <select
-                        id="bna-year"
-                        className="cd-ilh-select"
-                        value={bnaYear}
-                        onChange={(e) => {
-                          setBnaFromDate("");
-                          setBnaToDate("");
-                          setBnaYear(e.target.value);
-                        }}
-                      >
-                        <option value="ALL">All Years</option>
-                        {bnaYearOptions.map((y) => (
-                          <option key={y} value={y}>{y}</option>
-                        ))}
-                      </select>
-                    </div>
-                    {(bnaFromDate !== "" || bnaToDate !== "" || bnaMonth !== "ALL" || bnaYear !== "ALL") && (
-                      <button
-                        type="button"
-                        className="cd-ilh-reset-btn"
-                        onClick={() => {
-                          setBnaFromDate("");
-                          setBnaToDate("");
-                          setBnaMonth("ALL");
-                          setBnaYear("ALL");
-                        }}
-                      >
-                        Reset
-                      </button>
-                    )}
-                  </div>
-                )}
                 <div className="cd-table-wrap">
                   {isDhuleIllegalHoarding ? (
                     <table className="cd-table">
@@ -1824,12 +1712,6 @@ export default function CardDetailPage() {
                   ) : isDhuleBombayNursing ? (
                     <table className="cd-table">
                       <thead>
-                        <tr className="cd-ilh-month-row">
-                          <th>Period</th>
-                          <th colSpan={3} style={{ textAlign: "left" }}>
-                            {formatPeriodLabel(bnaFromDate, bnaToDate, bnaMonth, bnaYear)}
-                          </th>
-                        </tr>
                         <tr>
                           <th>Service</th>
                           <th style={{ textAlign: "right" }}>Total Received</th>
@@ -1859,11 +1741,7 @@ export default function CardDetailPage() {
                                   onClick={(e) => {
                                     e.preventDefault();
                                     setBnaDrillDownFilters({
-                                      ward: "ALL",
-                                      fromDate: bnaFromDate,
-                                      toDate: bnaToDate,
-                                      month: bnaMonth,
-                                      year: bnaYear,
+                                      month: bnaSelectedMonthCode,
                                     });
                                   }}
                                 >
@@ -1885,11 +1763,7 @@ export default function CardDetailPage() {
                                 onClick={(e) => {
                                   e.preventDefault();
                                   setBnaDrillDownFilters({
-                                    ward: "ALL",
-                                    fromDate: bnaFromDate,
-                                    toDate: bnaToDate,
-                                    month: bnaMonth,
-                                    year: bnaYear,
+                                    month: bnaSelectedMonthCode,
                                   });
                                 }}
                               >
@@ -2010,7 +1884,7 @@ export default function CardDetailPage() {
                       : isDhuleMarket && mrkTab === "Status"
                       ? `Status Trend - ${activeMonth || "All Months"}`
                       : isDhuleBombayNursing
-                      ? `Monthly Trend - ${formatPeriodLabel(bnaFromDate, bnaToDate, bnaMonth, bnaYear)}`
+                      ? `Monthly Trend - ${activeMonth || "All Months"}`
                       : `Monthly Trend - ${activeMonth ? activeMonth : "All Months"}`}
                   </h3>
                   <div className="cd-chart-controls" style={{ display: 'flex', gap: '8px' }}>

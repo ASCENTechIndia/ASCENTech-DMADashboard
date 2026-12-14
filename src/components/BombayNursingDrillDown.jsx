@@ -1,44 +1,14 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import axios from "axios";
-import { FaClock, FaBuilding, FaCalendarAlt, FaTimes } from "react-icons/fa";
+import { FaFileExcel, FaTimes } from "react-icons/fa";
 
 const DHULE_PREPROD_API_BASE =
   import.meta.env.VITE_DHULE_PREPROD_API_BASE_URL ||
   "https://dashboardprepordapi.dhulecorporation.in/api";
 
-const MONTHS_ORDER = [
-  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-];
-
-function getDateRangeParams(fromDate, toDate, month, year) {
-  if (fromDate || toDate) {
-    return { startdt: fromDate || "", enddt: toDate || "" };
-  }
-  if (month !== "ALL") {
-    const mIdx = MONTHS_ORDER.indexOf(month);
-    if (mIdx >= 0) {
-      const targetYear = year !== "ALL" ? Number(year) : new Date().getFullYear();
-      const mm = String(mIdx + 1).padStart(2, "0");
-      const lastDay = new Date(targetYear, mIdx + 1, 0).getDate();
-      return {
-        startdt: `${targetYear}-${mm}-01`,
-        enddt: `${targetYear}-${mm}-${String(lastDay).padStart(2, "0")}`,
-      };
-    }
-  }
-  if (year !== "ALL") {
-    return { startdt: `${year}-01-01`, enddt: `${year}-12-31` };
-  }
-  return { startdt: "", enddt: "" };
-}
-
 function formatApplicationRecord(row, index = 0) {
   const rawDate = row.application_date ? String(row.application_date) : "";
   const isoDate = rawDate ? rawDate.slice(0, 10) : "-";
-  const monthIdx = isoDate.length >= 7 ? Number(isoDate.slice(5, 7)) - 1 : -1;
-  const parsedMonth = monthIdx >= 0 ? MONTHS_ORDER[monthIdx] || "" : "";
-  const parsedYear = isoDate.length >= 4 ? isoDate.slice(0, 4) : "";
 
   return {
     id: `${row.application_no || "BNA"}-${index}`,
@@ -48,8 +18,6 @@ function formatApplicationRecord(row, index = 0) {
       row.aaplicant_name || row.applicant_name || row.applicantName || "-"
     ).trim(),
     ward: row.ward_name || row.ward || "-",
-    month: parsedMonth,
-    year: parsedYear,
   };
 }
 
@@ -58,12 +26,9 @@ export default function BombayNursingDrillDown({
   palette,
   onBack,
 }) {
-  const [selectedWard, setSelectedWard] = useState(initialFilters.ward || "ALL");
-  const [selectedFromDate, setSelectedFromDate] = useState(initialFilters.fromDate || "");
-  const [selectedToDate, setSelectedToDate] = useState(initialFilters.toDate || "");
-  const [selectedMonth, setSelectedMonth] = useState(initialFilters.month || "ALL");
-  const [selectedYear, setSelectedYear] = useState(initialFilters.year || "ALL");
-  const [searchText, setSearchText] = useState("");
+  const monthCode = initialFilters.month
+    ? String(initialFilters.month).trim().slice(0, 3).toUpperCase()
+    : "ALL";
 
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -76,13 +41,6 @@ export default function BombayNursingDrillDown({
       setLoading(true);
       setError(null);
       try {
-        const { startdt, enddt } = getDateRangeParams(
-          selectedFromDate,
-          selectedToDate,
-          selectedMonth,
-          selectedYear
-        );
-
         const res = await axios.get(
           `${DHULE_PREPROD_API_BASE}/dashboard/DhuleDashboardFetch`,
           {
@@ -90,10 +48,10 @@ export default function BombayNursingDrillDown({
               ulbid: 1670,
               userId: 151,
               flag: "BNA",
-              startdt,
-              enddt,
+              startdt: "",
+              enddt: "",
               status: "DETAILS",
-              statusid: "",
+              statusid: monthCode,
             },
           }
         );
@@ -118,83 +76,29 @@ export default function BombayNursingDrillDown({
     return () => {
       isActive = false;
     };
-  }, [selectedFromDate, selectedToDate, selectedMonth, selectedYear]);
+  }, [monthCode]);
 
-  const wardOptions = useMemo(() => {
-    const wards = Array.from(
-      new Set(records.map((r) => r.ward).filter((w) => w && w !== "-"))
-    );
-    return wards.sort((a, b) => {
-      const na = parseInt(String(a).replace(/\D/g, ""), 10);
-      const nb = parseInt(String(b).replace(/\D/g, ""), 10);
-      if (!Number.isNaN(na) && !Number.isNaN(nb)) return na - nb;
-      return String(a).localeCompare(String(b));
-    });
-  }, [records]);
-
-  const yearOptions = useMemo(() => {
-    const currentYear = new Date().getFullYear();
-    return Array.from({ length: 5 }, (_, idx) => String(currentYear - idx));
-  }, []);
-
-  const filteredRecords = useMemo(() => {
-    const q = searchText.trim().toLowerCase();
-    return records.filter((item) => {
-      if (selectedWard !== "ALL" && item.ward !== selectedWard) return false;
-      if (selectedFromDate && item.applicationDate !== "-" && item.applicationDate < selectedFromDate) {
-        return false;
-      }
-      if (selectedToDate && item.applicationDate !== "-" && item.applicationDate > selectedToDate) {
-        return false;
-      }
-      if (!selectedFromDate && !selectedToDate) {
-        if (selectedMonth !== "ALL" && item.month !== selectedMonth) return false;
-        if (selectedYear !== "ALL" && item.year !== selectedYear) return false;
-      }
-      if (!q) return true;
-      return (
-        item.applicationNo.toLowerCase().includes(q) ||
-        item.applicantName.toLowerCase().includes(q) ||
-        item.ward.toLowerCase().includes(q) ||
-        item.applicationDate.toLowerCase().includes(q)
-      );
-    });
-  }, [records, searchText, selectedWard, selectedFromDate, selectedToDate, selectedMonth, selectedYear]);
-
-  const periodLabel = useMemo(() => {
-    if (selectedFromDate || selectedToDate) {
-      if (selectedFromDate && selectedToDate) return `${selectedFromDate} to ${selectedToDate}`;
-      return selectedFromDate ? `From ${selectedFromDate}` : `Up to ${selectedToDate}`;
-    }
-    if (selectedMonth === "ALL") {
-      return `All Months${selectedYear !== "ALL" ? ` ${selectedYear}` : ""}`;
-    }
-    return `${selectedMonth}${selectedYear !== "ALL" ? ` ${selectedYear}` : ""}`;
-  }, [selectedFromDate, selectedToDate, selectedMonth, selectedYear]);
-
-  const handleFromDateChange = (val) => {
-    setSelectedFromDate(val);
-    if (val) {
-      setSelectedMonth("ALL");
-      setSelectedYear("ALL");
-    }
-  };
-
-  const handleToDateChange = (val) => {
-    setSelectedToDate(val);
-    if (val) {
-      setSelectedMonth("ALL");
-      setSelectedYear("ALL");
-    }
-  };
-
-  const handleResetFilters = () => {
-    setSelectedWard("ALL");
-    setSelectedFromDate("");
-    setSelectedToDate("");
-    setSelectedMonth("ALL");
-    setSelectedYear("ALL");
-    setSearchText("");
+  const handleExportExcel = async () => {
+    if (records.length === 0) return;
+    const XLSX = await import("xlsx");
+    const exportRows = records.map((rec, idx) => ({
+      "Sr. No.": idx + 1,
+      "Application No": rec.applicationNo,
+      "Application Date": rec.applicationDate,
+      "Applicant Name": rec.applicantName,
+      Ward: rec.ward,
+    }));
+    const worksheet = XLSX.utils.json_to_sheet(exportRows);
+    worksheet["!cols"] = [
+      { wch: 8 },
+      { wch: 16 },
+      { wch: 16 },
+      { wch: 36 },
+      { wch: 16 },
+    ];
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Pending Applications");
+    XLSX.writeFile(workbook, "Bombay_Nursing_Pending_Applications.xlsx");
   };
 
   return (
@@ -221,140 +125,28 @@ export default function BombayNursingDrillDown({
           </p>
         </div>
 
-        <div className="cd-ilh-filters">
-          <div className="cd-ilh-filter-group">
-            <label htmlFor="bna-dd-ward" className="cd-ilh-filter-label">Ward</label>
-            <select
-              id="bna-dd-ward"
-              className="cd-ilh-select"
-              value={selectedWard}
-              onChange={(e) => setSelectedWard(e.target.value)}
-            >
-              <option value="ALL">All Wards</option>
-              {wardOptions.map((w) => (
-                <option key={w} value={w}>{w}</option>
-              ))}
-            </select>
-          </div>
-
-          <div className="cd-ilh-filter-group">
-            <label htmlFor="bna-dd-from-date" className="cd-ilh-filter-label">From Date</label>
-            <input
-              id="bna-dd-from-date"
-              type="date"
-              className="cd-ilh-input"
-              value={selectedFromDate}
-              onChange={(e) => handleFromDateChange(e.target.value)}
-            />
-          </div>
-
-          <div className="cd-ilh-filter-group">
-            <label htmlFor="bna-dd-to-date" className="cd-ilh-filter-label">To Date</label>
-            <input
-              id="bna-dd-to-date"
-              type="date"
-              className="cd-ilh-input"
-              value={selectedToDate}
-              onChange={(e) => handleToDateChange(e.target.value)}
-            />
-          </div>
-
-          <div className="cd-ilh-filter-group">
-            <label htmlFor="bna-dd-month" className="cd-ilh-filter-label">Month</label>
-            <select
-              id="bna-dd-month"
-              className="cd-ilh-select"
-              value={selectedMonth}
-              onChange={(e) => {
-                setSelectedFromDate("");
-                setSelectedToDate("");
-                setSelectedMonth(e.target.value);
-              }}
-            >
-              <option value="ALL">All Months</option>
-              {MONTHS_ORDER.map((m) => (
-                <option key={m} value={m}>{m}</option>
-              ))}
-            </select>
-          </div>
-
-          <div className="cd-ilh-filter-group">
-            <label htmlFor="bna-dd-year" className="cd-ilh-filter-label">Year</label>
-            <select
-              id="bna-dd-year"
-              className="cd-ilh-select"
-              value={selectedYear}
-              onChange={(e) => {
-                setSelectedFromDate("");
-                setSelectedToDate("");
-                setSelectedYear(e.target.value);
-              }}
-            >
-              <option value="ALL">All Years</option>
-              {yearOptions.map((y) => (
-                <option key={y} value={y}>{y}</option>
-              ))}
-            </select>
-          </div>
-
-          <div className="cd-ilh-filter-group">
-            <label htmlFor="bna-dd-search" className="cd-ilh-filter-label">Search</label>
-            <input
-              id="bna-dd-search"
-              type="text"
-              placeholder="App No / Applicant / Ward..."
-              className="cd-ilh-input"
-              value={searchText}
-              onChange={(e) => setSearchText(e.target.value)}
-            />
-          </div>
-
-          <button type="button" className="cd-ilh-reset-btn" onClick={handleResetFilters}>
-            Show All
-          </button>
-        </div>
-      </div>
-
-      {/* Summary Stat Cards */}
-      <div className="cd-stats-grid">
-        <div className="cd-stat-card">
-          <div className="cd-stat-icon-wrap" style={{ background: "#fff7ed", color: "#f97316" }}>
-            <FaClock size={20} />
-          </div>
-          <div className="cd-stat-content">
-            <div className="cd-stat-col-tag" style={{ color: "#f97316" }}>Pending Applications</div>
-            <div className="cd-stat-value" style={{ color: "#f97316" }}>
-              {filteredRecords.length.toLocaleString("en-IN")}
-            </div>
-            <div className="cd-stat-label">Bombay Nursing</div>
-          </div>
-        </div>
-
-        <div className="cd-stat-card">
-          <div className="cd-stat-icon-wrap" style={{ background: "#e8f0ff", color: "#2f6fed" }}>
-            <FaBuilding size={20} />
-          </div>
-          <div className="cd-stat-content">
-            <div className="cd-stat-col-tag" style={{ color: "#2f6fed" }}>Ward</div>
-            <div className="cd-stat-value" style={{ color: "#2f6fed", fontSize: "17px" }}>
-              {selectedWard === "ALL" ? "All Wards" : selectedWard}
-            </div>
-            <div className="cd-stat-label">Selected Ward Filter</div>
-          </div>
-        </div>
-
-        <div className="cd-stat-card">
-          <div className="cd-stat-icon-wrap" style={{ background: "#dcfce7", color: "#16a34a" }}>
-            <FaCalendarAlt size={20} />
-          </div>
-          <div className="cd-stat-content">
-            <div className="cd-stat-col-tag" style={{ color: "#16a34a" }}>Selected Period</div>
-            <div className="cd-stat-value" style={{ color: "#16a34a", fontSize: "17px" }}>
-              {periodLabel}
-            </div>
-            <div className="cd-stat-label">Filter Range</div>
-          </div>
-        </div>
+        <button
+          type="button"
+          onClick={handleExportExcel}
+          disabled={loading || records.length === 0}
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "8px",
+            padding: "8px 16px",
+            borderRadius: "8px",
+            border: "none",
+            background: loading || records.length === 0 ? "#cbd5e1" : "#16a34a",
+            color: "#ffffff",
+            fontSize: "13px",
+            fontWeight: 600,
+            cursor: loading || records.length === 0 ? "not-allowed" : "pointer",
+            boxShadow: loading || records.length === 0 ? "none" : "0 2px 6px rgba(22, 163, 74, 0.25)",
+          }}
+        >
+          <FaFileExcel size={15} />
+          Export Excel
+        </button>
       </div>
 
       {loading && (
@@ -389,7 +181,7 @@ export default function BombayNursingDrillDown({
               Pending Application List
             </h3>
             <span className="cd-table-count">
-              {filteredRecords.length} Application{filteredRecords.length !== 1 ? "s" : ""}
+              {records.length} Application{records.length !== 1 ? "s" : ""}
             </span>
           </div>
 
@@ -405,14 +197,14 @@ export default function BombayNursingDrillDown({
                 </tr>
               </thead>
               <tbody>
-                {filteredRecords.length === 0 ? (
+                {records.length === 0 ? (
                   <tr>
                     <td colSpan={5} style={{ textAlign: "center", padding: "32px 12px", color: "#64748b" }}>
-                      No pending applications found for the selected filters.
+                      No pending applications found.
                     </td>
                   </tr>
                 ) : (
-                  filteredRecords.map((rec, idx) => (
+                  records.map((rec, idx) => (
                     <tr
                       key={rec.id}
                       className="cd-ilh-detail-row"

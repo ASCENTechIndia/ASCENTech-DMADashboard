@@ -73,7 +73,7 @@ const CARD_COLUMNS_MAP = {
     tableCols: ["Books Issued", "Books Returned"]
   },
   "tanker": { cols: ["Total Trips", "Completed", "Pending", null] },
-  "advertisement": { cols: ["Total Licenses", "Approved", "Pending", "Total Amount"], tableCols: ["Total Licenses", "Approved", "Pending", "Total Amount"] },
+  "advertisement": { cols: ["", "", "", ""], tableCols: ["Total Licenses", "Approved", "Pending", "Total Amount"] },
   "bombay nursing act": { cols: ["Total Registrations", "Active", "Expired", null] },
   "illegal hoarding": { cols: ["Panchnama Count", "Total Notices", "Notice Gen. Amt (In Lacs)", null] },
   "illegal hording": { cols: ["Panchnama Count", "Total Notices", "Notice Gen. Amt (In Lacs)", null] },
@@ -611,7 +611,7 @@ export default function CardDetailPage() {
   const [advWard, setAdvWard] = useState("ALL");
   const [advFromDate, setAdvFromDate] = useState("");
   const [advToDate, setAdvToDate] = useState("");
-  const [advMonth, setAdvMonth] = useState(advDefaultMonth);
+  const [advMonth, setAdvMonth] = useState();
   const [advYear, setAdvYear] = useState("ALL");
   const [advDrillDownFilters, setAdvDrillDownFilters] = useState(null);
   const [advRawRows, setAdvRawRows] = useState([]);
@@ -850,7 +850,7 @@ export default function CardDetailPage() {
 
   // Dhule (ulbId === 1670) Market License Status tab, filters (Ward & Month) & live UAT API call
   const mrkDefaultMonth = ilhMonthsOrder[new Date().getMonth()] || "Nov";
-  const [mrkTab, setMrkTab] = useState("Market Summary");
+  const [mrkTab, setMrkTab] = useState("Status");
   const [mrkWard, setMrkWard] = useState("ALL");
   const [mrkMonth, setMrkMonth] = useState(mrkDefaultMonth);
   const [mrkRawRows, setMrkRawRows] = useState([]);
@@ -1293,14 +1293,14 @@ export default function CardDetailPage() {
                   className={`cd-adv-tab ${mrkTab === "Market Summary" ? "active" : ""}`}
                   onClick={() => setMrkTab("Market Summary")}
                 >
-                  Market Summary
+                  Monthly Summary
                 </button>
                 <button
                   type="button"
                   className={`cd-adv-tab ${mrkTab === "Status" ? "active" : ""}`}
                   onClick={() => setMrkTab("Status")}
                 >
-                  Status
+                  Status Summary
                 </button>
               </div>
             )}
@@ -1570,7 +1570,7 @@ export default function CardDetailPage() {
                           setAdvMonth(e.target.value);
                         }}
                       >
-                        {/* <option value="ALL">All Months</option> */}
+                        <option value="ALL">All Months</option>
                         {ilhMonthsOrder.map((m) => (
                           <option key={m} value={m}>{m}</option>
                         ))}

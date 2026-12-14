@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import axios from "axios";
-import { FaClock, FaBuilding, FaCheckCircle, FaTimes } from "react-icons/fa";
+import { FaFileExcel, FaTimes } from "react-icons/fa";
 
-const DHULE_UAT_API_BASE =
-  import.meta.env.VITE_DHULE_API_BASE_URL ||
-  "https://dmadashboardapiuat.nagarkaryavalinew.com/api";
+const DHULE_PREPROD_API_BASE =
+  import.meta.env.VITE_DHULE_PREPROD_API_BASE_URL ||
+  "https://dashboardprepordapi.dhulecorporation.in/api";
 
 const MONTHS_ORDER = [
   "Jan", "Feb", "Mar", "Apr", "May", "Jun",
@@ -29,26 +29,21 @@ function normalizeDeptKey(name) {
   return String(name || "").replace(/\s+/g, " ").trim().toLowerCase();
 }
 
-function getDateRangeParams(fromDate, toDate, month, year) {
-  if (fromDate || toDate) {
-    return { startdt: fromDate || "", enddt: toDate || "" };
-  }
-  if (month && month !== "ALL") {
-    const y = year && year !== "ALL" ? Number(year) : new Date().getFullYear();
-    const mIdx = MONTHS_ORDER.indexOf(month);
-    if (mIdx >= 0) {
-      const lastDay = new Date(y, mIdx + 1, 0).getDate();
-      const mm = String(mIdx + 1).padStart(2, "0");
-      return {
-        startdt: `${y}-${mm}-01`,
-        enddt: `${y}-${mm}-${String(lastDay).padStart(2, "0")}`,
-      };
-    }
-  }
-  if (year && year !== "ALL") {
-    return { startdt: `${year}-01-01`, enddt: `${year}-12-31` };
-  }
-  return { startdt: "", enddt: "" };
+function getMonthDateRange(activeMonth) {
+  if (!activeMonth) return { startdt: "", enddt: "" };
+  const parts = String(activeMonth).trim().split(/\s+/);
+  const mStr = parts[0] || "";
+  const yNum = Number(parts[1]) || new Date().getFullYear();
+  const mIdx = MONTHS_ORDER.findIndex(
+    (m) => m.toLowerCase() === mStr.slice(0, 3).toLowerCase()
+  );
+  if (mIdx < 0) return { startdt: "", enddt: "" };
+  const lastDay = new Date(yNum, mIdx + 1, 0).getDate();
+  const mm = String(mIdx + 1).padStart(2, "0");
+  return {
+    startdt: `${yNum}-${mm}-01`,
+    enddt: `${yNum}-${mm}-${String(lastDay).padStart(2, "0")}`,
+  };
 }
 
 function formatComplaintRecord(row, index = 0) {
@@ -70,61 +65,48 @@ export default function GrievancesDrillDown({
   palette,
   onBack,
 }) {
-  const [selectedDepartment, setSelectedDepartment] = useState(
-    initialFilters.department ? normalizeDeptKey(initialFilters.department) : "ALL"
-  );
-  const [selectedWard, setSelectedWard] = useState(initialFilters.ward || "ALL");
-  const [selectedFromDate, setSelectedFromDate] = useState(initialFilters.fromDate || "");
-  const [selectedToDate, setSelectedToDate] = useState(initialFilters.toDate || "");
-  const [selectedMonth, setSelectedMonth] = useState(initialFilters.month || "ALL");
-  const [selectedYear, setSelectedYear] = useState(initialFilters.year || "ALL");
-  const [searchText, setSearchText] = useState("");
+  const selectedDepartment = initialFilters.department
+    ? normalizeDeptKey(initialFilters.department)
+    : "ALL";
 
   const [records, setRecords] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [selectedRecord, setSelectedRecord] = useState(null);
 
-  const departmentList = useMemo(() => {
-    return initialFilters.departmentList || [];
-  }, [initialFilters.departmentList]);
-
   const deptMap = useMemo(() => {
     const map = { ...DEFAULT_DEPT_STATUS_ID_MAP };
-    departmentList.forEach((d) => {
+    (initialFilters.departmentList || []).forEach((d) => {
       if (d.statusId) {
         map[normalizeDeptKey(d.department)] = d.statusId;
       }
     });
     return map;
-  }, [departmentList]);
+  }, [initialFilters.departmentList]);
 
-  // Direct Backend API Call for Pending Grievances List
   useEffect(() => {
     let isActive = true;
     const fetchPendingComplaints = async () => {
       setLoading(true);
       setError(null);
       try {
-        const { startdt, enddt } = getDateRangeParams(
-          selectedFromDate,
-          selectedToDate,
-          selectedMonth,
-          selectedYear
-        );
+        const { startdt, enddt } = getMonthDateRange(initialFilters.activeMonth);
 
         const fetchByStatusId = async (statusId) => {
-          const res = await axios.get(`${DHULE_UAT_API_BASE}/dashboard/DhuleDashboardFetch`, {
-            params: {
-              ulbid: 1670,
-              userId: 151,
-              flag: "CRMD",
-              startdt,
-              enddt,
-              status: "PENDING",
-              statusid: statusId,
-            },
-          });
+          const res = await axios.get(
+            `${DHULE_PREPROD_API_BASE}/dashboard/DhuleDashboardFetch`,
+            {
+              params: {
+                ulbid: 1670,
+                userId: 151,
+                flag: "CRMD",
+                startdt,
+                enddt,
+                status: "PENDING",
+                statusid: statusId,
+              },
+            }
+          );
           if (res.data?.success && Array.isArray(res.data.data)) {
             return res.data.data;
           }
@@ -133,17 +115,9 @@ export default function GrievancesDrillDown({
 
         let rawRows = [];
         if (selectedDepartment !== "ALL") {
-          const statusId =
-            deptMap[selectedDepartment] ??
-            (initialFilters.department &&
-            normalizeDeptKey(initialFilters.department) === selectedDepartment
-              ? initialFilters.statusId
-              : undefined);
-
+          const statusId = deptMap[selectedDepartment] ?? initialFilters.statusId;
           if (statusId) {
             rawRows = await fetchByStatusId(statusId);
-          } else {
-            rawRows = [];
           }
         } else {
           const uniqueIds = Array.from(new Set(Object.values(deptMap).filter(Boolean)));
@@ -155,7 +129,6 @@ export default function GrievancesDrillDown({
 
         if (!isActive) return;
 
-        // Filter out closed/resolved rows so only pending complaints are listed
         const pendingRows = rawRows
           .filter((r) => {
             const st = String(r.pending || "").trim().toLowerCase();
@@ -178,101 +151,35 @@ export default function GrievancesDrillDown({
     return () => {
       isActive = false;
     };
-  }, [
-    selectedDepartment,
-    selectedFromDate,
-    selectedToDate,
-    selectedMonth,
-    selectedYear,
-    deptMap,
-    initialFilters.department,
-    initialFilters.statusId,
-  ]);
+  }, [selectedDepartment, deptMap, initialFilters.statusId, initialFilters.activeMonth]);
 
-  const departmentOptions = useMemo(() => {
-    const items = departmentList.map((d) => ({
-      key: normalizeDeptKey(d.department),
-      label: d.department,
+  const handleExportExcel = async () => {
+    if (records.length === 0) return;
+    const XLSX = await import("xlsx");
+    const exportRows = records.map((rec, idx) => ({
+      "Sr. No.": idx + 1,
+      "Complaint No": rec.complaintNo,
+      "Complaint Date": rec.complaintDate,
+      "Complaint Name": rec.name,
+      "Department Name": rec.department,
+      "Prabhag / Ward": rec.ward,
+      "Pending at (Employee Name)": rec.pendingAt,
+      Status: rec.status,
     }));
-    const seen = new Set(items.map((i) => i.key));
-    records.forEach((r) => {
-      const k = normalizeDeptKey(r.department);
-      if (k && !seen.has(k)) {
-        seen.add(k);
-        items.push({ key: k, label: r.department });
-      }
-    });
-    return items;
-  }, [departmentList, records]);
-
-  const wardOptions = useMemo(() => {
-    const wards = Array.from(new Set(records.map((r) => r.ward).filter((w) => w && w !== "-")));
-    return wards.sort((a, b) => {
-      const na = parseInt(String(a), 10);
-      const nb = parseInt(String(b), 10);
-      if (!isNaN(na) && !isNaN(nb) && String(na) === a && String(nb) === b) return na - nb;
-      return String(a).localeCompare(String(b));
-    });
-  }, [records]);
-
-  const yearOptions = useMemo(() => {
-    const years = Array.from(
-      new Set(
-        records
-          .map((r) => (r.complaintDate ? r.complaintDate.slice(0, 4) : ""))
-          .filter(Boolean)
-      )
-    );
-    return years.sort((a, b) => Number(b) - Number(a));
-  }, [records]);
-
-  const filteredRecords = useMemo(() => {
-    const q = searchText.trim().toLowerCase();
-    return records.filter((item) => {
-      if (selectedWard !== "ALL" && item.ward !== selectedWard) return false;
-      if (q) {
-        const hit =
-          item.complaintNo?.toLowerCase().includes(q) ||
-          item.name?.toLowerCase().includes(q) ||
-          item.ward?.toLowerCase().includes(q) ||
-          item.pendingAt?.toLowerCase().includes(q) ||
-          item.department?.toLowerCase().includes(q);
-        if (!hit) return false;
-      }
-      return true;
-    });
-  }, [records, selectedWard, searchText]);
-
-  const activeDepartmentLabel = useMemo(() => {
-    if (selectedDepartment === "ALL") return "All Departments";
-    const found = departmentOptions.find((d) => d.key === selectedDepartment);
-    return found ? found.label : selectedDepartment;
-  }, [selectedDepartment, departmentOptions]);
-
-  const handleFromDateChange = (val) => {
-    setSelectedFromDate(val);
-    if (val) {
-      setSelectedMonth("ALL");
-      setSelectedYear("ALL");
-    }
-  };
-
-  const handleToDateChange = (val) => {
-    setSelectedToDate(val);
-    if (val) {
-      setSelectedMonth("ALL");
-      setSelectedYear("ALL");
-    }
-  };
-
-  const handleResetFilters = () => {
-    setSelectedDepartment("ALL");
-    setSelectedWard("ALL");
-    setSelectedFromDate("");
-    setSelectedToDate("");
-    setSelectedMonth("ALL");
-    setSelectedYear("ALL");
-    setSearchText("");
+    const worksheet = XLSX.utils.json_to_sheet(exportRows);
+    worksheet["!cols"] = [
+      { wch: 8 },
+      { wch: 18 },
+      { wch: 14 },
+      { wch: 42 },
+      { wch: 36 },
+      { wch: 16 },
+      { wch: 24 },
+      { wch: 22 },
+    ];
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Pending Complaints");
+    XLSX.writeFile(workbook, "Grievances_Pending_Complaints.xlsx");
   };
 
   return (
@@ -299,161 +206,28 @@ export default function GrievancesDrillDown({
           </p>
         </div>
 
-        <div className="cd-ilh-filters">
-          <div className="cd-ilh-filter-group">
-            <label htmlFor="grv-dd-dept" className="cd-ilh-filter-label">Department</label>
-            <select
-              id="grv-dd-dept"
-              className="cd-ilh-select"
-              style={{ maxWidth: "240px" }}
-              value={selectedDepartment}
-              onChange={(e) => {
-                setSelectedDepartment(e.target.value);
-                setSelectedWard("ALL");
-              }}
-            >
-              <option value="ALL">All Departments</option>
-              {departmentOptions.map((d) => (
-                <option key={d.key} value={d.key}>{d.label}</option>
-              ))}
-            </select>
-          </div>
-
-          <div className="cd-ilh-filter-group">
-            <label htmlFor="grv-dd-ward" className="cd-ilh-filter-label">Prabhag / Ward</label>
-            <select
-              id="grv-dd-ward"
-              className="cd-ilh-select"
-              value={selectedWard}
-              onChange={(e) => setSelectedWard(e.target.value)}
-            >
-              <option value="ALL">All Wards</option>
-              {wardOptions.map((w) => (
-                <option key={w} value={w}>{w}</option>
-              ))}
-            </select>
-          </div>
-
-          <div className="cd-ilh-filter-group">
-            <label htmlFor="grv-dd-from-date" className="cd-ilh-filter-label">From Date</label>
-            <input
-              id="grv-dd-from-date"
-              type="date"
-              className="cd-ilh-input"
-              value={selectedFromDate}
-              onChange={(e) => handleFromDateChange(e.target.value)}
-            />
-          </div>
-
-          <div className="cd-ilh-filter-group">
-            <label htmlFor="grv-dd-to-date" className="cd-ilh-filter-label">To Date</label>
-            <input
-              id="grv-dd-to-date"
-              type="date"
-              className="cd-ilh-input"
-              value={selectedToDate}
-              onChange={(e) => handleToDateChange(e.target.value)}
-            />
-          </div>
-
-          <div className="cd-ilh-filter-group">
-            <label htmlFor="grv-dd-month" className="cd-ilh-filter-label">Month</label>
-            <select
-              id="grv-dd-month"
-              className="cd-ilh-select"
-              value={selectedMonth}
-              onChange={(e) => {
-                setSelectedFromDate("");
-                setSelectedToDate("");
-                setSelectedMonth(e.target.value);
-              }}
-            >
-              <option value="ALL">All Months</option>
-              {MONTHS_ORDER.map((m) => (
-                <option key={m} value={m}>{m}</option>
-              ))}
-            </select>
-          </div>
-
-          <div className="cd-ilh-filter-group">
-            <label htmlFor="grv-dd-year" className="cd-ilh-filter-label">Year</label>
-            <select
-              id="grv-dd-year"
-              className="cd-ilh-select"
-              value={selectedYear}
-              onChange={(e) => {
-                setSelectedFromDate("");
-                setSelectedToDate("");
-                setSelectedYear(e.target.value);
-              }}
-            >
-              <option value="ALL">All Years</option>
-              {yearOptions.map((y) => (
-                <option key={y} value={y}>{y}</option>
-              ))}
-            </select>
-          </div>
-
-          <div className="cd-ilh-filter-group">
-            <label htmlFor="grv-dd-search" className="cd-ilh-filter-label">Search</label>
-            <input
-              id="grv-dd-search"
-              type="text"
-              placeholder="Complaint No / Name / Employee..."
-              className="cd-ilh-input"
-              value={searchText}
-              onChange={(e) => setSearchText(e.target.value)}
-            />
-          </div>
-
-          <button type="button" className="cd-ilh-reset-btn" onClick={handleResetFilters}>
-            Show All
-          </button>
-        </div>
-      </div>
-
-      {/* Summary Stat Cards */}
-      <div className="cd-stats-grid">
-        <div className="cd-stat-card">
-          <div className="cd-stat-icon-wrap" style={{ background: "#fff7ed", color: "#f97316" }}>
-            <FaClock size={20} />
-          </div>
-          <div className="cd-stat-content">
-            <div className="cd-stat-col-tag" style={{ color: "#f97316" }}>Pending Complaints</div>
-            <div className="cd-stat-value" style={{ color: "#f97316" }}>
-              {filteredRecords.length.toLocaleString("en-IN")}
-            </div>
-            <div className="cd-stat-label">Awaiting Resolution</div>
-          </div>
-        </div>
-
-        <div className="cd-stat-card">
-          <div className="cd-stat-icon-wrap" style={{ background: "#e8f0ff", color: "#2f6fed" }}>
-            <FaBuilding size={20} />
-          </div>
-          <div className="cd-stat-content">
-            <div className="cd-stat-col-tag" style={{ color: "#2f6fed" }}>Department</div>
-            <div className="cd-stat-value" style={{ color: "#2f6fed", fontSize: "15px" }}>
-              {activeDepartmentLabel}
-            </div>
-            <div className="cd-stat-label">
-              {selectedWard === "ALL" ? "All Wards" : `Ward: ${selectedWard}`}
-            </div>
-          </div>
-        </div>
-
-        <div className="cd-stat-card">
-          <div className="cd-stat-icon-wrap" style={{ background: "#dcfce7", color: "#16a34a" }}>
-            <FaCheckCircle size={20} />
-          </div>
-          <div className="cd-stat-content">
-            <div className="cd-stat-col-tag" style={{ color: "#16a34a" }}>Status</div>
-            <div className="cd-stat-value" style={{ color: "#16a34a", fontSize: "18px" }}>
-              Pending Action
-            </div>
-            <div className="cd-stat-label">Click row for full details</div>
-          </div>
-        </div>
+        <button
+          type="button"
+          onClick={handleExportExcel}
+          disabled={loading || records.length === 0}
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "8px",
+            padding: "8px 16px",
+            borderRadius: "8px",
+            border: "none",
+            background: loading || records.length === 0 ? "#cbd5e1" : "#16a34a",
+            color: "#ffffff",
+            fontSize: "13px",
+            fontWeight: 600,
+            cursor: loading || records.length === 0 ? "not-allowed" : "pointer",
+            boxShadow: loading || records.length === 0 ? "none" : "0 2px 6px rgba(22, 163, 74, 0.25)",
+          }}
+        >
+          <FaFileExcel size={15} />
+          Export Excel
+        </button>
       </div>
 
       {loading && (
@@ -488,7 +262,7 @@ export default function GrievancesDrillDown({
               Pending Grievances List
             </h3>
             <span className="cd-table-count">
-              {filteredRecords.length} Complaint{filteredRecords.length !== 1 ? "s" : ""}
+              {records.length} Complaint{records.length !== 1 ? "s" : ""}
             </span>
           </div>
 
@@ -507,14 +281,14 @@ export default function GrievancesDrillDown({
                 </tr>
               </thead>
               <tbody>
-                {filteredRecords.length === 0 ? (
+                {records.length === 0 ? (
                   <tr>
                     <td colSpan={8} style={{ textAlign: "center", padding: "32px 12px", color: "#64748b" }}>
-                      No pending complaints found for the selected filters.
+                      No pending complaints found.
                     </td>
                   </tr>
                 ) : (
-                  filteredRecords.map((rec, idx) => (
+                  records.map((rec, idx) => (
                     <tr
                       key={rec.id}
                       className="cd-ilh-detail-row"

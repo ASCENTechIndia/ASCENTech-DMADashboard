@@ -516,21 +516,15 @@ export default function CardDetailPage() {
   const [watTotalDemandCr, setWatTotalDemandCr] = useState(null);
   const [estateStats, setEstateStats] = useState(null);
 
-  // Dhule (ulbId === 1670) Illegal Hoarding summary table filters & direct API call
-  const [ilhFromDate, setIlhFromDate] = useState("");
-  const [ilhToDate, setIlhToDate] = useState("");
-  const [ilhMonth, setIlhMonth] = useState("ALL");
-  const [ilhYear, setIlhYear] = useState("ALL");
+  // Dhule (ulbId === 1670) Illegal Hoarding summary table & live API call
   const [drillDownFilters, setDrillDownFilters] = useState(null);
   const [ilhOfficeRows, setIlhOfficeRows] = useState([]);
   const [ilhLoading, setIlhLoading] = useState(false);
 
   const ilhMonthsOrder = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-  const ilhYearOptions = useMemo(() => {
-    const currentYear = new Date().getFullYear();
-    return Array.from({ length: 5 }, (_, idx) => String(currentYear - idx));
-  }, []);
+  const ilhSelectedMonthCode = activeMonth
+    ? activeMonth.trim().slice(0, 3).toUpperCase()
+    : "ALL";
 
   useEffect(() => {
     if (!isDhuleIllegalHoarding) return;
@@ -538,36 +532,17 @@ export default function CardDetailPage() {
     const fetchOfficerSummary = async () => {
       setIlhLoading(true);
       try {
-        let startdt = "";
-        let enddt = "";
-        if (ilhFromDate || ilhToDate) {
-          startdt = ilhFromDate || "";
-          enddt = ilhToDate || "";
-        } else if (ilhMonth !== "ALL") {
-          const mIdx = ilhMonthsOrder.indexOf(ilhMonth);
-          if (mIdx >= 0) {
-            const targetYear = ilhYear !== "ALL" ? Number(ilhYear) : new Date().getFullYear();
-            const mm = String(mIdx + 1).padStart(2, "0");
-            const lastDay = new Date(targetYear, mIdx + 1, 0).getDate();
-            startdt = `${targetYear}-${mm}-01`;
-            enddt = `${targetYear}-${mm}-${String(lastDay).padStart(2, "0")}`;
-          }
-        } else if (ilhYear !== "ALL") {
-          startdt = `${ilhYear}-01-01`;
-          enddt = `${ilhYear}-12-31`;
-        }
-
         const res = await axios.get(
-          `${DHULE_UAT_API_BASE}/dashboard/DhuleDashboardFetch`,
+          `${DHULE_PREPROD_API_BASE}/dashboard/DhuleDashboardFetch`,
           {
             params: {
               ulbid: 1670,
               userId: 151,
               flag: "ILLGALHORDING",
-              startdt,
-              enddt,
-              status: "",
-              statusid: "",
+              startdt: "",
+              enddt: "",
+              status: "MONTH",
+              statusid: ilhSelectedMonthCode,
             },
           }
         );
@@ -596,7 +571,7 @@ export default function CardDetailPage() {
     return () => {
       isActive = false;
     };
-  }, [isDhuleIllegalHoarding, ilhFromDate, ilhToDate, ilhMonth, ilhYear]);
+  }, [isDhuleIllegalHoarding, ilhSelectedMonthCode]);
 
     const ilhTotals = useMemo(() => {
     return ilhOfficeRows.reduce(
@@ -702,11 +677,7 @@ export default function CardDetailPage() {
     );
   }, [advRawRows]);
 
-    // Dhule (ulbId === 1670) Grievances Department-wise summary table filters & live API call
-  const [grvFromDate, setGrvFromDate] = useState("");
-  const [grvToDate, setGrvToDate] = useState("");
-  const [grvMonth, setGrvMonth] = useState("ALL");
-  const [grvYear, setGrvYear] = useState("ALL");
+    // Dhule (ulbId === 1670) Grievances Department-wise summary table & live API call
   const [grvDrillDownFilters, setGrvDrillDownFilters] = useState(null);
   const [grvDeptRows, setGrvDeptRows] = useState([]);
   const [grvLoading, setGrvLoading] = useState(false);
@@ -725,12 +696,6 @@ export default function CardDetailPage() {
     "electrical department / विद्युत विभाग": 44,
   };
 
-  const grvYearOptions = useMemo(() => {
-    const currentYear = new Date().getFullYear();
-    return Array.from({ length: 5 }, (_, i) => String(currentYear - i));
-  }, []);
-  const grvMonthOptions = ilhMonthsOrder;
-
   // Direct Backend API Call for Grievances Department-Wise Summary
   useEffect(() => {
     if (!isDhuleGrievances) return;
@@ -740,24 +705,20 @@ export default function CardDetailPage() {
       try {
         let startdt = "";
         let enddt = "";
-        if (grvFromDate || grvToDate) {
-          startdt = grvFromDate || "";
-          enddt = grvToDate || "";
-        } else if (grvMonth !== "ALL") {
-          const y = grvYear !== "ALL" ? Number(grvYear) : new Date().getFullYear();
-          const mIdx = ilhMonthsOrder.indexOf(grvMonth);
+        if (activeMonth) {
+          const parts = activeMonth.trim().split(/\s+/);
+          const mStr = parts[0] || "";
+          const yNum = Number(parts[1]) || new Date().getFullYear();
+          const mIdx = ilhMonthsOrder.findIndex((m) => m.toLowerCase() === mStr.slice(0, 3).toLowerCase());
           if (mIdx >= 0) {
-            const lastDay = new Date(y, mIdx + 1, 0).getDate();
+            const lastDay = new Date(yNum, mIdx + 1, 0).getDate();
             const mm = String(mIdx + 1).padStart(2, "0");
-            startdt = `${y}-${mm}-01`;
-            enddt = `${y}-${mm}-${String(lastDay).padStart(2, "0")}`;
+            startdt = `${yNum}-${mm}-01`;
+            enddt = `${yNum}-${mm}-${String(lastDay).padStart(2, "0")}`;
           }
-        } else if (grvYear !== "ALL") {
-          startdt = `${grvYear}-01-01`;
-          enddt = `${grvYear}-12-31`;
         }
 
-        const res = await axios.get(`${DHULE_UAT_API_BASE}/dashboard/DhuleDashboardFetch`, {
+        const res = await axios.get(`${DHULE_PREPROD_API_BASE}/dashboard/DhuleDashboardFetch`, {
           params: {
             ulbid: 1670,
             userId: 151,
@@ -798,7 +759,7 @@ export default function CardDetailPage() {
     return () => {
       isActive = false;
     };
-  }, [isDhuleGrievances, grvFromDate, grvToDate, grvMonth, grvYear]);
+  }, [isDhuleGrievances, activeMonth]);
 
   const grvTotals = useMemo(() => {
     return grvDeptRows.reduce(
@@ -1386,7 +1347,7 @@ export default function CardDetailPage() {
             </div>
           </div>
         </div>
-        {!(isDhuleMarket && mrkTab === "Status") && (
+        {!(isDhuleIllegalHoarding || isDhuleGrievances || (isDhuleMarket && mrkTab === "Status")) && (
         <div className="cd-stats-grid">
           {statCards.map((sc, i) => {
             const numVal = Number(String(sc.value).replace(/,/g, ""));
@@ -1477,11 +1438,11 @@ export default function CardDetailPage() {
                   </h3>
                   <span className="cd-table-count">
                     {isDhuleIllegalHoarding
-                      ? formatPeriodLabel(ilhFromDate, ilhToDate, ilhMonth, ilhYear)
+                      ? (activeMonth || "All Months")
                       : isDhuleAdvertisement
                       ? advTab
                       : isDhuleGrievances
-                      ? formatPeriodLabel(grvFromDate, grvToDate, grvMonth, grvYear)
+                      ? (activeMonth || "All Months")
                       : isDhuleBombayNursing
                       ? formatPeriodLabel(bnaFromDate, bnaToDate, bnaMonth, bnaYear)
                       : isDhuleMarket && mrkTab === "Status"
@@ -1489,178 +1450,6 @@ export default function CardDetailPage() {
                       : (activeMonth ? activeMonth : `${tableRows.length} Month${tableRows.length !== 1 ? 's' : ''}`)}
                   </span>
                 </div>
-                {isDhuleIllegalHoarding && (
-                  <div className="cd-ilh-table-filters">
-                    <div className="cd-ilh-filter-group">
-                      <label htmlFor="ilh-from-date" className="cd-ilh-filter-label">From Date</label>
-                      <input
-                        id="ilh-from-date"
-                        type="date"
-                        className="cd-ilh-input"
-                        value={ilhFromDate}
-                        onChange={(e) => {
-                          setIlhFromDate(e.target.value);
-                          if (e.target.value) {
-                            setIlhMonth("ALL");
-                            setIlhYear("ALL");
-                          }
-                        }}
-                      />
-                    </div>
-                    <div className="cd-ilh-filter-group">
-                      <label htmlFor="ilh-to-date" className="cd-ilh-filter-label">To Date</label>
-                      <input
-                        id="ilh-to-date"
-                        type="date"
-                        className="cd-ilh-input"
-                        value={ilhToDate}
-                        onChange={(e) => {
-                          setIlhToDate(e.target.value);
-                          if (e.target.value) {
-                            setIlhMonth("ALL");
-                            setIlhYear("ALL");
-                          }
-                        }}
-                      />
-                    </div>
-                    <div className="cd-ilh-filter-group">
-                      <label htmlFor="ilh-month" className="cd-ilh-filter-label">Month</label>
-                      <select
-                        id="ilh-month"
-                        className="cd-ilh-select"
-                        value={ilhMonth}
-                        onChange={(e) => {
-                          setIlhFromDate("");
-                          setIlhToDate("");
-                          setIlhMonth(e.target.value);
-                        }}
-                      >
-                        <option value="ALL">All Months</option>
-                        {ilhMonthsOrder.map((m) => (
-                          <option key={m} value={m}>{m}</option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="cd-ilh-filter-group">
-                      <label htmlFor="ilh-year" className="cd-ilh-filter-label">Year</label>
-                      <select
-                        id="ilh-year"
-                        className="cd-ilh-select"
-                        value={ilhYear}
-                        onChange={(e) => {
-                          setIlhFromDate("");
-                          setIlhToDate("");
-                          setIlhYear(e.target.value);
-                        }}
-                      >
-                        <option value="ALL">All Years</option>
-                        {ilhYearOptions.map((y) => (
-                          <option key={y} value={y}>{y}</option>
-                        ))}
-                      </select>
-                    </div>
-                    {(ilhFromDate !== "" || ilhToDate !== "" || ilhMonth !== "ALL" || ilhYear !== "ALL") && (
-                      <button
-                        type="button"
-                        className="cd-ilh-reset-btn"
-                        onClick={() => {
-                          setIlhFromDate("");
-                          setIlhToDate("");
-                          setIlhMonth("ALL");
-                          setIlhYear("ALL");
-                        }}
-                      >
-                        Reset
-                      </button>
-                    )}
-                  </div>
-                )}
-                {isDhuleGrievances && (
-                  <div className="cd-ilh-table-filters">
-                    <div className="cd-ilh-filter-group">
-                      <label htmlFor="grv-from-date" className="cd-ilh-filter-label">From Date</label>
-                      <input
-                        id="grv-from-date"
-                        type="date"
-                        className="cd-ilh-input"
-                        value={grvFromDate}
-                        onChange={(e) => {
-                          setGrvFromDate(e.target.value);
-                          if (e.target.value) {
-                            setGrvMonth("ALL");
-                            setGrvYear("ALL");
-                          }
-                        }}
-                      />
-                    </div>
-                    <div className="cd-ilh-filter-group">
-                      <label htmlFor="grv-to-date" className="cd-ilh-filter-label">To Date</label>
-                      <input
-                        id="grv-to-date"
-                        type="date"
-                        className="cd-ilh-input"
-                        value={grvToDate}
-                        onChange={(e) => {
-                          setGrvToDate(e.target.value);
-                          if (e.target.value) {
-                            setGrvMonth("ALL");
-                            setGrvYear("ALL");
-                          }
-                        }}
-                      />
-                    </div>
-                    <div className="cd-ilh-filter-group">
-                      <label htmlFor="grv-month" className="cd-ilh-filter-label">Month</label>
-                      <select
-                        id="grv-month"
-                        className="cd-ilh-select"
-                        value={grvMonth}
-                        onChange={(e) => {
-                          setGrvFromDate("");
-                          setGrvToDate("");
-                          setGrvMonth(e.target.value);
-                        }}
-                      >
-                        <option value="ALL">All Months</option>
-                        {grvMonthOptions.map((m) => (
-                          <option key={m} value={m}>{m}</option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="cd-ilh-filter-group">
-                      <label htmlFor="grv-year" className="cd-ilh-filter-label">Year</label>
-                      <select
-                        id="grv-year"
-                        className="cd-ilh-select"
-                        value={grvYear}
-                        onChange={(e) => {
-                          setGrvFromDate("");
-                          setGrvToDate("");
-                          setGrvYear(e.target.value);
-                        }}
-                      >
-                        <option value="ALL">All Years</option>
-                        {grvYearOptions.map((y) => (
-                          <option key={y} value={y}>{y}</option>
-                        ))}
-                      </select>
-                    </div>
-                    {(grvFromDate !== "" || grvToDate !== "" || grvMonth !== "ALL" || grvYear !== "ALL") && (
-                      <button
-                        type="button"
-                        className="cd-ilh-reset-btn"
-                        onClick={() => {
-                          setGrvFromDate("");
-                          setGrvToDate("");
-                          setGrvMonth("ALL");
-                          setGrvYear("ALL");
-                        }}
-                      >
-                        Reset
-                      </button>
-                    )}
-                  </div>
-                )}
                 {isDhuleBombayNursing && (
                   <div className="cd-ilh-table-filters">
                     <div className="cd-ilh-filter-group">
@@ -1751,12 +1540,6 @@ export default function CardDetailPage() {
                   {isDhuleIllegalHoarding ? (
                     <table className="cd-table">
                       <thead>
-                        <tr className="cd-ilh-month-row">
-                          <th>Period</th>
-                          <th colSpan={3} style={{ textAlign: "left" }}>
-                            {formatPeriodLabel(ilhFromDate, ilhToDate, ilhMonth, ilhYear)}
-                          </th>
-                        </tr>
                         <tr>
                           <th>Officer Name</th>
                           <th style={{ textAlign: "right" }}>Total Panchnama</th>
@@ -1782,10 +1565,7 @@ export default function CardDetailPage() {
                                     setDrillDownFilters({
                                       userName: row.userName,
                                       userList: ilhOfficeRows.map((r) => r.userName),
-                                      fromDate: ilhFromDate,
-                                      toDate: ilhToDate,
-                                      month: ilhMonth,
-                                      year: ilhYear,
+                                      month: ilhSelectedMonthCode,
                                     });
                                   }}
                                 >
@@ -1813,10 +1593,7 @@ export default function CardDetailPage() {
                                 setDrillDownFilters({
                                   userName: "ALL",
                                   userList: ilhOfficeRows.map((r) => r.userName),
-                                  fromDate: ilhFromDate,
-                                  toDate: ilhToDate,
-                                  month: ilhMonth,
-                                  year: ilhYear,
+                                  month: ilhSelectedMonthCode,
                                 });
                               }}
                             >
@@ -1952,12 +1729,6 @@ export default function CardDetailPage() {
                   ) : isDhuleGrievances ? (
                     <table className="cd-table">
                       <thead>
-                        <tr className="cd-ilh-month-row">
-                          <th>Month</th>
-                          <th colSpan={3} style={{ textAlign: "left" }}>
-                            {formatPeriodLabel(grvFromDate, grvToDate, grvMonth, grvYear)}
-                          </th>
-                        </tr>
                         <tr>
                           <th>Department Name</th>
                           <th style={{ textAlign: "right" }}>Received</th>
@@ -1987,10 +1758,7 @@ export default function CardDetailPage() {
                                     department: row.department,
                                     statusId: row.statusId,
                                     departmentList: grvDeptRows,
-                                    fromDate: grvFromDate,
-                                    toDate: grvToDate,
-                                    month: grvMonth,
-                                    year: grvYear,
+                                    activeMonth: activeMonth || "",
                                   });
                                 }}
                               >
@@ -2013,10 +1781,7 @@ export default function CardDetailPage() {
                                   setGrvDrillDownFilters({
                                     department: "ALL",
                                     departmentList: grvDeptRows,
-                                    fromDate: grvFromDate,
-                                    toDate: grvToDate,
-                                    month: grvMonth,
-                                    year: grvYear,
+                                    activeMonth: activeMonth || "",
                                   });
                                 }}
                               >
@@ -2237,11 +2002,11 @@ export default function CardDetailPage() {
                       <path d="M5 9v11H1V9h4zm9-5v16h-4V4h4zm9 8v8h-4v-8h4z" />
                     </svg>
                     {isDhuleIllegalHoarding
-                      ? `Monthly Trend - ${formatPeriodLabel(ilhFromDate, ilhToDate, ilhMonth, ilhYear)}`
+                      ? `Monthly Trend - ${activeMonth || "All Months"}`
                       : isDhuleAdvertisement
                       ? `Monthly Trend - ${advTab} (${activeMonth || "All Months"})`
                       : isDhuleGrievances
-                      ? `Monthly Trend - ${formatPeriodLabel(grvFromDate, grvToDate, grvMonth, grvYear)}`
+                      ? `Monthly Trend - ${activeMonth || "All Months"}`
                       : isDhuleMarket && mrkTab === "Status"
                       ? `Status Trend - ${activeMonth || "All Months"}`
                       : isDhuleBombayNursing

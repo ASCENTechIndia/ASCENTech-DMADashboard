@@ -1,37 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import axios from "axios";
-import { FaFileAlt, FaBell, FaRupeeSign, FaTimes } from "react-icons/fa";
+import { FaFileExcel, FaTimes } from "react-icons/fa";
 
-const DHULE_UAT_API_BASE =
-  import.meta.env.VITE_DHULE_API_BASE_URL ||
-  "https://dmadashboardapiuat.nagarkaryavalinew.com/api";
-
-const MONTHS_ORDER = [
-  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-];
-
-function getDateRangeParams(fromDate, toDate, month, year) {
-  if (fromDate || toDate) {
-    return { startdt: fromDate || "", enddt: toDate || "" };
-  }
-  if (month !== "ALL") {
-    const mIdx = MONTHS_ORDER.indexOf(month);
-    if (mIdx >= 0) {
-      const targetYear = year !== "ALL" ? Number(year) : new Date().getFullYear();
-      const mm = String(mIdx + 1).padStart(2, "0");
-      const lastDay = new Date(targetYear, mIdx + 1, 0).getDate();
-      return {
-        startdt: `${targetYear}-${mm}-01`,
-        enddt: `${targetYear}-${mm}-${String(lastDay).padStart(2, "0")}`,
-      };
-    }
-  }
-  if (year !== "ALL") {
-    return { startdt: `${year}-01-01`, enddt: `${year}-12-31` };
-  }
-  return { startdt: "", enddt: "" };
-}
+const DHULE_PREPROD_API_BASE =
+  import.meta.env.VITE_DHULE_PREPROD_API_BASE_URL ||
+  "https://dashboardprepordapi.dhulecorporation.in/api";
 
 function formatRecord(row, index = 0) {
   return {
@@ -49,16 +22,12 @@ export default function IllegalHoardingDrillDown({
   palette,
   onBack,
 }) {
-  const [selectedUser, setSelectedUser] = useState(initialFilters.userName || "ALL");
-  const [selectedFromDate, setSelectedFromDate] = useState(initialFilters.fromDate || "");
-  const [selectedToDate, setSelectedToDate] = useState(initialFilters.toDate || "");
-  const [selectedMonth, setSelectedMonth] = useState(initialFilters.month || "ALL");
-  const [selectedYear, setSelectedYear] = useState(initialFilters.year || "ALL");
-  const [searchText, setSearchText] = useState("");
+  const selectedUser = initialFilters.userName || "ALL";
+  const monthCode = initialFilters.month
+    ? String(initialFilters.month).trim().slice(0, 3).toUpperCase()
+    : "ALL";
+
   const [records, setRecords] = useState([]);
-  const [knownUsers, setKnownUsers] = useState(
-    () => (Array.isArray(initialFilters.userList) ? initialFilters.userList.filter(Boolean) : [])
-  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [selectedRecord, setSelectedRecord] = useState(null);
@@ -69,37 +38,29 @@ export default function IllegalHoardingDrillDown({
       setLoading(true);
       setError(null);
       try {
-        const { startdt, enddt } = getDateRangeParams(
-          selectedFromDate,
-          selectedToDate,
-          selectedMonth,
-          selectedYear
-        );
-
         let targetUsers = [];
         if (selectedUser !== "ALL") {
           targetUsers = [selectedUser];
-        } else if (knownUsers.length > 0) {
-          targetUsers = knownUsers;
+        } else if (Array.isArray(initialFilters.userList) && initialFilters.userList.length > 0) {
+          targetUsers = initialFilters.userList.filter(Boolean);
         } else {
           const summaryRes = await axios.get(
-            `${DHULE_UAT_API_BASE}/dashboard/DhuleDashboardFetch`,
+            `${DHULE_PREPROD_API_BASE}/dashboard/DhuleDashboardFetch`,
             {
               params: {
                 ulbid: 1670,
                 userId: 151,
                 flag: "ILLGALHORDING",
-                startdt,
-                enddt,
-                status: "",
-                statusid: "",
+                startdt: "",
+                enddt: "",
+                status: "MONTH",
+                statusid: monthCode,
               },
             }
           );
           if (!isActive) return;
           if (summaryRes.data?.success && Array.isArray(summaryRes.data.data)) {
             targetUsers = summaryRes.data.data.map((r) => r.user_nm).filter(Boolean);
-            setKnownUsers(targetUsers);
           }
         }
 
@@ -110,15 +71,15 @@ export default function IllegalHoardingDrillDown({
 
         const responses = await Promise.all(
           targetUsers.map((userNm) =>
-            axios.get(`${DHULE_UAT_API_BASE}/dashboard/DhuleDashboardFetch`, {
+            axios.get(`${DHULE_PREPROD_API_BASE}/dashboard/DhuleDashboardFetch`, {
               params: {
                 ulbid: 1670,
                 userId: 151,
                 flag: "ILLGALHORDING",
-                startdt,
-                enddt,
+                startdt: "",
+                enddt: "",
                 status: "DETAILS",
-                statusid: userNm,
+                statusid: `${userNm}~${monthCode}`,
               },
             })
           )
@@ -146,224 +107,79 @@ export default function IllegalHoardingDrillDown({
     return () => {
       isActive = false;
     };
-  }, [selectedUser, selectedFromDate, selectedToDate, selectedMonth, selectedYear, knownUsers]);
+  }, [selectedUser, monthCode, initialFilters.userList]);
 
-  const userOptions = useMemo(() => {
-    const names = new Set([
-      ...knownUsers,
-      ...records.map((r) => r.userName).filter((n) => n && n !== "-"),
-    ]);
-    if (selectedUser !== "ALL") names.add(selectedUser);
-    return Array.from(names).sort((a, b) => a.localeCompare(b));
-  }, [knownUsers, records, selectedUser]);
-
-  const yearOptions = useMemo(() => {
-    const currentYear = new Date().getFullYear();
-    return Array.from({ length: 5 }, (_, idx) => String(currentYear - idx));
-  }, []);
-
-  const filteredRecords = useMemo(() => {
-    const q = searchText.trim().toLowerCase();
-    if (!q) return records;
-    return records.filter(
-      (item) =>
-        item.userName.toLowerCase().includes(q) ||
-        item.panchnamaNo.toLowerCase().includes(q) ||
-        item.noticeNo.toLowerCase().includes(q) ||
-        item.captureTime.toLowerCase().includes(q)
-    );
-  }, [records, searchText]);
-
-  const totals = useMemo(() => {
-    return filteredRecords.reduce(
-      (acc, r) => ({
-        panchnama: acc.panchnama + 1,
-        notice: acc.notice + (r.noticeNo && r.noticeNo !== "-" ? 1 : 0),
-        amount: acc.amount + (Number(r.noticeAmt) || 0),
-      }),
-      { panchnama: 0, notice: 0, amount: 0 }
-    );
-  }, [filteredRecords]);
-
-  const handleResetFilters = () => {
-    setSelectedUser("ALL");
-    setSelectedFromDate("");
-    setSelectedToDate("");
-    setSelectedMonth("ALL");
-    setSelectedYear("ALL");
-    setSearchText("");
+  const handleExportExcel = async () => {
+    if (records.length === 0) return;
+    const XLSX = await import("xlsx");
+    const exportRows = records.map((rec, idx) => ({
+      "Sr. No.": idx + 1,
+      "Officer Name": rec.userName,
+      "Panchnama No.": rec.panchnamaNo,
+      "Notice No.": rec.noticeNo,
+      "Notice Amount (₹)": Number(rec.noticeAmt) || 0,
+      "Capture Time": rec.captureTime,
+    }));
+    const worksheet = XLSX.utils.json_to_sheet(exportRows);
+    worksheet["!cols"] = [
+      { wch: 8 },
+      { wch: 24 },
+      { wch: 22 },
+      { wch: 22 },
+      { wch: 18 },
+      { wch: 14 },
+    ];
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Panchnama Details");
+    XLSX.writeFile(workbook, "Illegal_Hoarding_Panchnama_Details.xlsx");
   };
 
   return (
     <>
-      <div className="cd-section-header">
-        <h2 className="cd-section-title" style={{ color: palette.main }}>
-          Panchnama Details {selectedUser !== "ALL" ? `— ${selectedUser}` : "(All Officers)"}
-        </h2>
-        <div className="cd-ilh-drilldown-actions">
+      <div className="cd-section-header cd-ilh-section-header">
+        <div style={{ display: "flex", alignItems: "center", gap: "16px", flexWrap: "wrap" }}>
           <button type="button" className="cd-back-btn" onClick={onBack}>
-            ← Back to Office Summary
+            <svg
+              width="13"
+              height="13"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <polyline points="15 18 9 12 15 6" />
+            </svg>
+            Back
           </button>
-        </div>
-      </div>
-
-      {/* Filters Toolbar */}
-      <div
-        className="cd-ilh-filters"
-        style={{
-          marginBottom: 16,
-          padding: "12px 16px",
-          background: "#f8fafc",
-          border: "1px solid #e2e8f0",
-          borderRadius: 12,
-        }}
-      >
-          <div className="cd-ilh-filter-group">
-            <label htmlFor="dd-user-filter" className="cd-ilh-filter-label">Officer Name</label>
-            <select
-              id="dd-user-filter"
-              className="cd-ilh-select"
-              value={selectedUser}
-              onChange={(e) => setSelectedUser(e.target.value)}
-            >
-              <option value="ALL">All Officers</option>
-              {userOptions.map((u) => (
-                <option key={u} value={u}>{u}</option>
-              ))}
-            </select>
-          </div>
-
-          <div className="cd-ilh-filter-group">
-            <label htmlFor="dd-from-date-filter" className="cd-ilh-filter-label">From Date</label>
-            <input
-              id="dd-from-date-filter"
-              type="date"
-              className="cd-ilh-input"
-              value={selectedFromDate}
-              onChange={(e) => {
-                setSelectedFromDate(e.target.value);
-                if (e.target.value) {
-                  setSelectedMonth("ALL");
-                  setSelectedYear("ALL");
-                }
-              }}
-            />
-          </div>
-
-          <div className="cd-ilh-filter-group">
-            <label htmlFor="dd-to-date-filter" className="cd-ilh-filter-label">To Date</label>
-            <input
-              id="dd-to-date-filter"
-              type="date"
-              className="cd-ilh-input"
-              value={selectedToDate}
-              onChange={(e) => {
-                setSelectedToDate(e.target.value);
-                if (e.target.value) {
-                  setSelectedMonth("ALL");
-                  setSelectedYear("ALL");
-                }
-              }}
-            />
-          </div>
-
-          <div className="cd-ilh-filter-group">
-            <label htmlFor="dd-month-filter" className="cd-ilh-filter-label">Month</label>
-            <select
-              id="dd-month-filter"
-              className="cd-ilh-select"
-              value={selectedMonth}
-              onChange={(e) => {
-                setSelectedFromDate("");
-                setSelectedToDate("");
-                setSelectedMonth(e.target.value);
-              }}
-            >
-              <option value="ALL">All Months</option>
-              {MONTHS_ORDER.map((m) => (
-                <option key={m} value={m}>{m}</option>
-              ))}
-            </select>
-          </div>
-
-          <div className="cd-ilh-filter-group">
-            <label htmlFor="dd-year-filter" className="cd-ilh-filter-label">Year</label>
-            <select
-              id="dd-year-filter"
-              className="cd-ilh-select"
-              value={selectedYear}
-              onChange={(e) => {
-                setSelectedFromDate("");
-                setSelectedToDate("");
-                setSelectedYear(e.target.value);
-              }}
-            >
-              <option value="ALL">All Years</option>
-              {yearOptions.map((y) => (
-                <option key={y} value={y}>{y}</option>
-              ))}
-            </select>
-          </div>
-
-          <div className="cd-ilh-filter-group">
-            <label htmlFor="dd-search-filter" className="cd-ilh-filter-label">Search</label>
-            <input
-              id="dd-search-filter"
-              type="text"
-              placeholder="Officer / Panchnama / Notice..."
-              className="cd-ilh-input"
-              value={searchText}
-              onChange={(e) => setSearchText(e.target.value)}
-            />
-          </div>
-
-          <button type="button" className="cd-ilh-reset-btn" onClick={handleResetFilters}>
-            Show All
-          </button>
-      </div>
-
-      {/* Summary Stat Cards */}
-      <div className="cd-stats-grid">
-        <div className="cd-stat-card">
-          <div className="cd-stat-icon-wrap" style={{ background: "#e8f0ff", color: "#2f6fed" }}>
-            <FaFileAlt size={20} />
-          </div>
-          <div className="cd-stat-content">
-            <div className="cd-stat-col-tag" style={{ color: "#2f6fed" }}>Panchnama Count</div>
-            <div className="cd-stat-value" style={{ color: "#2f6fed" }}>
-              {totals.panchnama.toLocaleString("en-IN")}
-            </div>
-            <div className="cd-stat-label">
-              {selectedUser === "ALL" ? "All Officers" : selectedUser}
-            </div>
-          </div>
+          <p className="cd-section-title" style={{ color: palette?.main || "#102a6b", margin: 0 }}>
+            Panchnama Details {selectedUser !== "ALL" ? `— ${selectedUser}` : "(All Officers)"}
+          </p>
         </div>
 
-        <div className="cd-stat-card">
-          <div className="cd-stat-icon-wrap" style={{ background: "#dcfce7", color: "#16a34a" }}>
-            <FaBell size={20} />
-          </div>
-          <div className="cd-stat-content">
-            <div className="cd-stat-col-tag" style={{ color: "#16a34a" }}>Total Notices</div>
-            <div className="cd-stat-value" style={{ color: "#16a34a" }}>
-              {totals.notice.toLocaleString("en-IN")}
-            </div>
-            <div className="cd-stat-label">Issued Notices</div>
-          </div>
-        </div>
-
-        <div className="cd-stat-card">
-          <div className="cd-stat-icon-wrap" style={{ background: "#fff7ed", color: "#f97316" }}>
-            <FaRupeeSign size={20} />
-          </div>
-          <div className="cd-stat-content">
-            <div className="cd-stat-col-tag" style={{ color: "#f97316" }}>Total Amount</div>
-            <div className="cd-stat-value" style={{ color: "#f97316" }}>
-              ₹ {totals.amount.toLocaleString("en-IN")}
-            </div>
-            <div className="cd-stat-label">Notice Penalty Amount</div>
-          </div>
-        </div>
+        <button
+          type="button"
+          onClick={handleExportExcel}
+          disabled={loading || records.length === 0}
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "8px",
+            padding: "8px 16px",
+            borderRadius: "8px",
+            border: "none",
+            background: loading || records.length === 0 ? "#cbd5e1" : "#16a34a",
+            color: "#ffffff",
+            fontSize: "13px",
+            fontWeight: 600,
+            cursor: loading || records.length === 0 ? "not-allowed" : "pointer",
+            boxShadow: loading || records.length === 0 ? "none" : "0 2px 6px rgba(22, 163, 74, 0.25)",
+          }}
+        >
+          <FaFileExcel size={15} />
+          Export Excel
+        </button>
       </div>
 
       {loading && (
@@ -399,7 +215,7 @@ export default function IllegalHoardingDrillDown({
               Panchnama Details
             </h3>
             <span className="cd-table-count">
-              {filteredRecords.length} Record{filteredRecords.length !== 1 ? "s" : ""}
+              {records.length} Record{records.length !== 1 ? "s" : ""}
             </span>
           </div>
 
@@ -416,14 +232,14 @@ export default function IllegalHoardingDrillDown({
                 </tr>
               </thead>
               <tbody>
-                {filteredRecords.length === 0 ? (
+                {records.length === 0 ? (
                   <tr>
                     <td colSpan={6} style={{ textAlign: "center", padding: "32px 12px", color: "#64748b" }}>
-                      No Panchnama records found for the selected filters.
+                      No Panchnama records found.
                     </td>
                   </tr>
                 ) : (
-                  filteredRecords.map((rec, idx) => (
+                  records.map((rec, idx) => (
                     <tr
                       key={rec.id}
                       className="cd-ilh-detail-row"

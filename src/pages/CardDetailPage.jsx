@@ -9,7 +9,7 @@ import { getCardMeta } from "./Dhule_Dashboard";
 import IllegalHoardingDrillDown from "../components/IllegalHoardingDrillDown";
 
 import AdvertisementDrillDown from "../components/AdvertisementDrillDown";
-import dummyAdvertisementRecords from "../data/dhuleAdvertisementData.json";
+
 import GrievancesDrillDown from "../components/GrievancesDrillDown";
 const DHULE_UAT_API_BASE = import.meta.env.VITE_DHULE_API_BASE_URL || "https://dmadashboardapiuat.nagarkaryavalinew.com/api";
 import dummyMarketLicenseRecords from "../data/dhuleMarketLicenseData.json";
@@ -606,109 +606,100 @@ export default function CardDetailPage() {
     );
   }, [ilhOfficeRows]);
 
-  // Dhule (ulbId === 1670) Advertisement summary table tabs, filters & direct API call
+  // Dhule (ulbId === 1670) Advertisement summary table tabs, filters & live UAT API call
+  const advDefaultMonth = ilhMonthsOrder[new Date().getMonth()] || "Nov";
   const [advTab, setAdvTab] = useState("Fix hoarding");
-  const [advOffice, setAdvOffice] = useState("ALL");
   const [advWard, setAdvWard] = useState("ALL");
   const [advFromDate, setAdvFromDate] = useState("");
   const [advToDate, setAdvToDate] = useState("");
-  const [advMonth, setAdvMonth] = useState("ALL");
-  const [advYear, setAdvYear] = useState("2026");
+  const [advMonth, setAdvMonth] = useState(advDefaultMonth);
+  const [advYear, setAdvYear] = useState("ALL");
   const [advDrillDownFilters, setAdvDrillDownFilters] = useState(null);
-  const [advOfficeRows, setAdvOfficeRows] = useState([]);
+  const [advRawRows, setAdvRawRows] = useState([]);
   const [advLoading, setAdvLoading] = useState(false);
 
-  const advWardOptions = useMemo(() => {
-    const wards = Array.from(new Set(dummyAdvertisementRecords.map((r) => r.ward).filter(Boolean)));
-    return wards.sort((a, b) => {
-      const na = parseInt(a.replace(/\D/g, ""), 10);
-      const nb = parseInt(b.replace(/\D/g, ""), 10);
-      if (!isNaN(na) && !isNaN(nb)) return na - nb;
-      return a.localeCompare(b);
-    });
-  }, []);
-
   const advYearOptions = useMemo(() => {
-    return Array.from(new Set(dummyAdvertisementRecords.map((r) => r.year).filter(Boolean))).sort(
-      (a, b) => Number(b) - Number(a)
-    );
+    const currentYear = new Date().getFullYear();
+    return Array.from({ length: 5 }, (_, idx) => String(currentYear - idx));
   }, []);
 
-  const advMonthOptions = useMemo(() => {
-    return Array.from(new Set(dummyAdvertisementRecords.map((r) => r.month).filter(Boolean))).sort(
-      (a, b) => ilhMonthsOrder.indexOf(a) - ilhMonthsOrder.indexOf(b)
-    );
-  }, []);
-
-  // Direct Backend API Call for Advertisement Office-Wise Summary
   useEffect(() => {
     if (!isDhuleAdvertisement) return;
     let isActive = true;
     const fetchAdvSummary = async () => {
       setAdvLoading(true);
       try {
-        const params = {
-          ulbId: 1670,
-          hoardingType: advTab,
-        };
-        if (advOffice !== "ALL") params.officeName = advOffice;
-        if (advWard !== "ALL") params.ward = advWard;
+        const flag =
+          advTab === "Temporary Hoarding"
+            ? "ADVERTISEMENT_TEMP"
+            : "ADVERTISEMENT_FIXED";
+        const isTemp = advTab === "Temporary Hoarding";
+
+        let startdt = "";
+        let enddt = "";
+        let status = "";
+        let statusid = "";
+
         if (advFromDate || advToDate) {
-          if (advFromDate) params.fromDate = advFromDate;
-          if (advToDate) params.toDate = advToDate;
-        } else {
-          if (advMonth !== "ALL") params.month = advMonth;
-          if (advYear !== "ALL") params.year = advYear;
+          startdt = advFromDate || "";
+          enddt = advToDate || "";
+        } else if (advMonth !== "ALL") {
+          status = '"MONTH"';
+          statusid = advMonth.toUpperCase();
+        } else if (advYear !== "ALL") {
+          startdt = `${advYear}-01-01`;
+          enddt = `${advYear}-12-31`;
         }
 
-        const res = await axios.get(`${API_BASE_URL}/dashboard/AdvertisementSummary`, { params });
+        const res = await axios.get(
+          `${DHULE_UAT_API_BASE}/dashboard/DhuleDashboardFetch`,
+          {
+            params: {
+              ulbid: 1670,
+              userId: 151,
+              flag,
+              startdt,
+              enddt,
+              status,
+              statusid,
+            },
+          }
+        );
         if (!isActive) return;
 
         if (res.data?.success && Array.isArray(res.data.data)) {
-          const apiRows = res.data.data;
-          const targetOffices = advOffice === "ALL" ? ilhOffices : [advOffice];
-          const mapped = targetOffices.map((officeName) => {
-            const match = apiRows.find((r) => r.officeName === officeName) || {};
-            return {
-              officeName,
-              total: Number(match.total) || 0,
-              approved: Number(match.approved) || 0,
-              pending: Number(match.pending) || 0,
-              amount: Number(match.amount) || 0,
-            };
+          const mapped = isTemp
+            ? res.data.data.map((row) => ({
+                wardName: row.ward_name != null ? String(row.ward_name) : "-",
+                tempTotal: Number(row.temp_total) || 0,
+                approved: Number(row.Approved_applications) || 0,
+                pending: Number(row.pending_applications) || 0,
+              }))
+            : res.data.data.map((row) => ({
+                wardName: row.ward_name != null ? String(row.ward_name) : "-",
+                wardId: row.wardid ?? null,
+                fixedTotal: Number(row.fixed_total) || 0,
+                totalApplications: Number(row.total_applications) || 0,
+                approved: Number(row.approved) || 0,
+                pending: Number(row.pending) || 0,
+              }));
+
+          mapped.sort((a, b) => {
+            const na = parseInt(a.wardName, 10);
+            const nb = parseInt(b.wardName, 10);
+            if (!Number.isNaN(na) && !Number.isNaN(nb)) return na - nb;
+            if (!Number.isNaN(na)) return -1;
+            if (!Number.isNaN(nb)) return 1;
+            return a.wardName.localeCompare(b.wardName);
           });
-          setAdvOfficeRows(mapped);
+          setAdvRawRows(mapped);
           return;
         }
-        throw new Error("Invalid API response");
+        setAdvRawRows([]);
       } catch (err) {
         if (!isActive) return;
-        console.warn("AdvertisementSummary API fallback to dummy JSON:", err?.message || err);
-        const filtered = dummyAdvertisementRecords.filter((item) => {
-          if (item.hoardingType !== advTab) return false;
-          if (advOffice !== "ALL" && item.officeName !== advOffice) return false;
-          if (advWard !== "ALL" && item.ward !== advWard) return false;
-          if (advFromDate && item.applicationDate < advFromDate) return false;
-          if (advToDate && item.applicationDate > advToDate) return false;
-          if (!advFromDate && !advToDate) {
-            if (advMonth !== "ALL" && item.month !== advMonth) return false;
-            if (advYear !== "ALL" && item.year !== advYear) return false;
-          }
-          return true;
-        });
-        const targetOffices = advOffice === "ALL" ? ilhOffices : [advOffice];
-        setAdvOfficeRows(
-          targetOffices.map((officeName) => {
-            const rows = filtered.filter((r) => r.officeName === officeName);
-            return {
-              officeName,
-              total: rows.length,
-              approved: rows.filter((r) => r.status === "Approved").length,
-              pending: rows.filter((r) => r.status === "Pending").length,
-              amount: rows.reduce((sum, r) => sum + (Number(r.amount) || 0), 0),
-            };
-          })
-        );
+        console.error("Dhule Advertisement summary API failed:", err?.message || err);
+        setAdvRawRows([]);
       } finally {
         if (isActive) setAdvLoading(false);
       }
@@ -717,21 +708,39 @@ export default function CardDetailPage() {
     return () => {
       isActive = false;
     };
-  }, [isDhuleAdvertisement, advTab, advOffice, advWard, advFromDate, advToDate, advMonth, advYear]);
+  }, [isDhuleAdvertisement, advTab, advFromDate, advToDate, advMonth, advYear]);
+
+  const advWardOptions = useMemo(() => {
+    const wards = Array.from(
+      new Set(advRawRows.map((r) => r.wardName).filter((w) => w && w !== "-"))
+    );
+    return wards.sort((a, b) => {
+      const na = parseInt(a, 10);
+      const nb = parseInt(b, 10);
+      if (!Number.isNaN(na) && !Number.isNaN(nb)) return na - nb;
+      return a.localeCompare(b);
+    });
+  }, [advRawRows]);
+
+  const advFilteredRows = useMemo(() => {
+    if (advWard === "ALL") return advRawRows;
+    return advRawRows.filter((r) => r.wardName === advWard);
+  }, [advRawRows, advWard]);
 
   const advTotals = useMemo(() => {
-    return advOfficeRows.reduce(
+    return advFilteredRows.reduce(
       (acc, r) => ({
-        total: acc.total + r.total,
-        approved: acc.approved + r.approved,
-        pending: acc.pending + r.pending,
-        amount: acc.amount + r.amount,
+        fixedTotal: acc.fixedTotal + (r.fixedTotal || 0),
+        totalApplications: acc.totalApplications + (r.totalApplications || 0),
+        tempTotal: acc.tempTotal + (r.tempTotal || 0),
+        approved: acc.approved + (r.approved || 0),
+        pending: acc.pending + (r.pending || 0),
       }),
-      { total: 0, approved: 0, pending: 0, amount: 0 }
+      { fixedTotal: 0, totalApplications: 0, tempTotal: 0, approved: 0, pending: 0 }
     );
-  }, [advOfficeRows]);
+  }, [advFilteredRows]);
 
-  // Dhule (ulbId === 1670) Grievances Department-wise summary table filters & live API call
+    // Dhule (ulbId === 1670) Grievances Department-wise summary table filters & live API call
   const [grvFromDate, setGrvFromDate] = useState("");
   const [grvToDate, setGrvToDate] = useState("");
   const [grvMonth, setGrvMonth] = useState("ALL");
@@ -1402,7 +1411,7 @@ export default function CardDetailPage() {
                       <rect x="3" y="3" width="18" height="18" rx="2" />
                       <path d="M3 9h18M3 15h18M9 3v18" />
                     </svg>
-                    {isDhuleIllegalHoarding ? `${title} - Officer Wise Summary` : isDhuleAdvertisement ? `${title} - Office Wise Summary` : isDhuleGrievances ? `${title} - Department Wise Summary` : isDhuleMarket && mrkTab === "Status" ? `${title} License - Status` : `${title} - Monthly Summary`}
+                    {isDhuleIllegalHoarding ? `${title} - Officer Wise Summary` : isDhuleAdvertisement ? `${title} - Ward Wise Summary` : isDhuleGrievances ? `${title} - Department Wise Summary` : isDhuleMarket && mrkTab === "Status" ? `${title} License - Status` : `${title} - Monthly Summary`}
                   </h3>
                   <span className="cd-table-count">
                     {isDhuleIllegalHoarding
@@ -1505,20 +1514,6 @@ export default function CardDetailPage() {
                 {isDhuleAdvertisement && (
                   <div className="cd-ilh-table-filters">
                     <div className="cd-ilh-filter-group">
-                      <label htmlFor="adv-office" className="cd-ilh-filter-label">क्षेत्रीय कार्यालय</label>
-                      <select
-                        id="adv-office"
-                        className="cd-ilh-select"
-                        value={advOffice}
-                        onChange={(e) => setAdvOffice(e.target.value)}
-                      >
-                        <option value="ALL">All Offices</option>
-                        {ilhOffices.map((o) => (
-                          <option key={o} value={o}>{o}</option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="cd-ilh-filter-group">
                       <label htmlFor="adv-ward" className="cd-ilh-filter-label">Ward</label>
                       <select
                         id="adv-ward"
@@ -1577,7 +1572,7 @@ export default function CardDetailPage() {
                         }}
                       >
                         <option value="ALL">All Months</option>
-                        {advMonthOptions.map((m) => (
+                        {ilhMonthsOrder.map((m) => (
                           <option key={m} value={m}>{m}</option>
                         ))}
                       </select>
@@ -1600,17 +1595,16 @@ export default function CardDetailPage() {
                         ))}
                       </select>
                     </div>
-                    {(advOffice !== "ALL" || advWard !== "ALL" || advFromDate !== "" || advToDate !== "" || advMonth !== "ALL" || advYear !== "2026") && (
+                    {(advWard !== "ALL" || advFromDate !== "" || advToDate !== "" || advMonth !== advDefaultMonth || advYear !== "ALL") && (
                       <button
                         type="button"
                         className="cd-ilh-reset-btn"
                         onClick={() => {
-                          setAdvOffice("ALL");
                           setAdvWard("ALL");
                           setAdvFromDate("");
                           setAdvToDate("");
-                          setAdvMonth("ALL");
-                          setAdvYear("2026");
+                          setAdvMonth(advDefaultMonth);
+                          setAdvYear("ALL");
                         }}
                       >
                         Reset
@@ -1831,89 +1825,152 @@ export default function CardDetailPage() {
                       </tbody>
                     </table>
                   ) : isDhuleAdvertisement ? (
-                    <table className="cd-table">
-                      <thead>
-                        <tr className="cd-ilh-month-row">
-                          <th>Tab / Month</th>
-                          <th colSpan={4} style={{ textAlign: "left" }}>
-                            {advTab} — {formatPeriodLabel(advFromDate, advToDate, advMonth, advYear)}
-                          </th>
-                        </tr>
-                        <tr>
-                          <th>क्षेत्रीय कार्यालय</th>
-                          <th style={{ textAlign: "right" }}>Total</th>
-                          <th style={{ textAlign: "right" }}>Approved</th>
-                          <th style={{ textAlign: "right" }}>Pending</th>
-                          <th style={{ textAlign: "right" }}>Amount</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {advLoading ? (
-                          <tr><td colSpan={5} style={{ textAlign: "center", padding: "18px", color: "#64748b" }}>Loading Summary...</td></tr>
-                        ) : advOfficeRows.map((row) => (
-                          <tr key={row.officeName}>
-                            <td style={{ fontWeight: 600 }}>{row.officeName}</td>
-                            <td style={{ textAlign: "right" }}>
-                              <span className="cd-table-value">{row.total}</span>
-                            </td>
-                            <td style={{ textAlign: "right" }}>
-                              <span className="cd-table-value">{row.approved}</span>
-                            </td>
-                            <td style={{ textAlign: "right" }}>
-                              <a
-                                href="#pending-applications"
-                                className="cd-ilh-link"
-                                onClick={(e) => {
-                                  e.preventDefault();
-                                  setAdvDrillDownFilters({
-                                    hoardingType: advTab,
-                                    officeName: row.officeName,
-                                    ward: advWard,
-                                    fromDate: advFromDate,
-                                    toDate: advToDate,
-                                    month: advMonth,
-                                    year: advYear,
-                                  });
-                                }}
-                              >
-                                {row.pending}
-                              </a>
-                            </td>
-                            <td style={{ textAlign: "right" }}>
-                              <span className="cd-table-value">{row.amount.toLocaleString("en-IN")}</span>
-                            </td>
+                    advTab === "Fix hoarding" ? (
+                      <table className="cd-table">
+                        <thead>
+                          <tr className="cd-ilh-month-row">
+                            <th>Tab / Month</th>
+                            <th colSpan={4} style={{ textAlign: "left" }}>
+                              {advTab} — {formatPeriodLabel(advFromDate, advToDate, advMonth, advYear)}
+                            </th>
                           </tr>
-                        ))}
-                        {!advLoading && (
-                          <tr style={{ fontWeight: "bold", background: "#f8fafc" }}>
-                            <td style={{ color: "#000" }}>Total</td>
-                            <td style={{ textAlign: "right", color: "#000" }}>{advTotals.total}</td>
-                            <td style={{ textAlign: "right", color: "#000" }}>{advTotals.approved}</td>
-                            <td style={{ textAlign: "right" }}>
-                              <a
-                                href="#pending-applications-all"
-                                className="cd-ilh-link"
-                                onClick={(e) => {
-                                  e.preventDefault();
-                                  setAdvDrillDownFilters({
-                                    hoardingType: advTab,
-                                    officeName: advOffice,
-                                    ward: advWard,
-                                    fromDate: advFromDate,
-                                    toDate: advToDate,
-                                    month: advMonth,
-                                    year: advYear,
-                                  });
-                                }}
-                              >
-                                {advTotals.pending}
-                              </a>
-                            </td>
-                            <td style={{ textAlign: "right", color: "#000" }}>{advTotals.amount.toLocaleString("en-IN")}</td>
+                          <tr>
+                            <th>Ward</th>
+                            <th style={{ textAlign: "right" }}>Fixed Total</th>
+                            <th style={{ textAlign: "right" }}>Total Applications</th>
+                            <th style={{ textAlign: "right" }}>Approved</th>
+                            <th style={{ textAlign: "right" }}>Pending</th>
                           </tr>
-                        )}
-                      </tbody>
-                    </table>
+                        </thead>
+                        <tbody>
+                          {advLoading ? (
+                            <tr><td colSpan={5} style={{ textAlign: "center", padding: "18px", color: "#64748b" }}>Loading Summary...</td></tr>
+                          ) : advFilteredRows.length === 0 ? (
+                            <tr><td colSpan={5} style={{ textAlign: "center", padding: "18px", color: "#64748b" }}>No data found</td></tr>
+                          ) : (
+                            advFilteredRows.map((row, idx) => (
+                              <tr key={`${row.wardName}-${row.wardId ?? idx}`}>
+                                <td style={{ fontWeight: 600 }}>{row.wardName}</td>
+                                <td style={{ textAlign: "right" }}>
+                                  <span className="cd-table-value">{row.fixedTotal}</span>
+                                </td>
+                                <td style={{ textAlign: "right" }}>
+                                  <span className="cd-table-value">{row.totalApplications}</span>
+                                </td>
+                                <td style={{ textAlign: "right" }}>
+                                  <span className="cd-table-value">{row.approved}</span>
+                                </td>
+                                <td style={{ textAlign: "right" }}>
+                                  <a
+                                    href="#pending-applications"
+                                    className="cd-ilh-link"
+                                    onClick={(e) => {
+                                      e.preventDefault();
+                                      setAdvDrillDownFilters({
+                                        hoardingType: advTab,
+                                        wardName: row.wardName,
+                                        wardId: row.wardId,
+                                        wardList: advRawRows
+                                          .filter((r) => r.wardId != null)
+                                          .map((r) => ({ wardId: String(r.wardId), wardName: r.wardName })),
+                                        fromDate: advFromDate,
+                                        toDate: advToDate,
+                                        month: advMonth,
+                                        year: advYear,
+                                      });
+                                    }}
+                                  >
+                                    {row.pending}
+                                  </a>
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                          {!advLoading && advFilteredRows.length > 0 && (
+                            <tr style={{ fontWeight: "bold", background: "#f8fafc" }}>
+                              <td style={{ color: "#000" }}>Total</td>
+                              <td style={{ textAlign: "right", color: "#000" }}>{advTotals.fixedTotal}</td>
+                              <td style={{ textAlign: "right", color: "#000" }}>{advTotals.totalApplications}</td>
+                              <td style={{ textAlign: "right", color: "#000" }}>{advTotals.approved}</td>
+                              <td style={{ textAlign: "right" }}>
+                                <a
+                                  href="#pending-applications-all"
+                                  className="cd-ilh-link"
+                                  onClick={(e) => {
+                                    e.preventDefault();
+                                    const matchedWard =
+                                      advWard !== "ALL"
+                                        ? advRawRows.find((r) => r.wardName === advWard)
+                                        : null;
+                                    setAdvDrillDownFilters({
+                                      hoardingType: advTab,
+                                      wardName: advWard,
+                                      wardId: matchedWard?.wardId ?? "ALL",
+                                      wardList: advRawRows
+                                        .filter((r) => r.wardId != null)
+                                        .map((r) => ({ wardId: String(r.wardId), wardName: r.wardName })),
+                                      fromDate: advFromDate,
+                                      toDate: advToDate,
+                                      month: advMonth,
+                                      year: advYear,
+                                    });
+                                  }}
+                                >
+                                  {advTotals.pending}
+                                </a>
+                              </td>
+                            </tr>
+                          )}
+                        </tbody>
+                      </table>
+                    ) : (
+                      <table className="cd-table">
+                        <thead>
+                          <tr className="cd-ilh-month-row">
+                            <th>Tab / Month</th>
+                            <th colSpan={3} style={{ textAlign: "left" }}>
+                              {advTab} — {formatPeriodLabel(advFromDate, advToDate, advMonth, advYear)}
+                            </th>
+                          </tr>
+                          <tr>
+                            <th>Ward</th>
+                            <th style={{ textAlign: "right" }}>Temp Total</th>
+                            <th style={{ textAlign: "right" }}>Approved Applications</th>
+                            <th style={{ textAlign: "right" }}>Pending Applications</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {advLoading ? (
+                            <tr><td colSpan={4} style={{ textAlign: "center", padding: "18px", color: "#64748b" }}>Loading Summary...</td></tr>
+                          ) : advFilteredRows.length === 0 ? (
+                            <tr><td colSpan={4} style={{ textAlign: "center", padding: "18px", color: "#64748b" }}>No data found</td></tr>
+                          ) : (
+                            advFilteredRows.map((row, idx) => (
+                              <tr key={`${row.wardName}-${idx}`}>
+                                <td style={{ fontWeight: 600 }}>{row.wardName}</td>
+                                <td style={{ textAlign: "right" }}>
+                                  <span className="cd-table-value">{row.tempTotal}</span>
+                                </td>
+                                <td style={{ textAlign: "right" }}>
+                                  <span className="cd-table-value">{row.approved}</span>
+                                </td>
+                                <td style={{ textAlign: "right" }}>
+                                  <span className="cd-table-value">{row.pending}</span>
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                          {!advLoading && advFilteredRows.length > 0 && (
+                            <tr style={{ fontWeight: "bold", background: "#f8fafc" }}>
+                              <td style={{ color: "#000" }}>Total</td>
+                              <td style={{ textAlign: "right", color: "#000" }}>{advTotals.tempTotal}</td>
+                              <td style={{ textAlign: "right", color: "#000" }}>{advTotals.approved}</td>
+                              <td style={{ textAlign: "right", color: "#000" }}>{advTotals.pending}</td>
+                            </tr>
+                          )}
+                        </tbody>
+                      </table>
+                    )
                   ) : isDhuleGrievances ? (
                     <table className="cd-table">
                       <thead>
@@ -2168,17 +2225,29 @@ export default function CardDetailPage() {
                   />
                 ) : isDhuleAdvertisement ? (
                   <BarChart
-                    cols={["Total", "Approved", "Pending"]}
+                    cols={
+                      advTab === "Fix hoarding"
+                        ? ["Total Applications", "Approved", "Pending"]
+                        : ["Temp Total", "Approved Applications", "Pending Applications"]
+                    }
                     metrics={metrics}
                     color={color}
-                    months={advOfficeRows.map((r) => r.officeName)}
+                    months={advFilteredRows.map((r) => (r.wardName === "HO" ? "HO" : `Ward ${r.wardName}`))}
                     apiData={apiData}
                     chartType={chartType}
-                    customSeries={[
-                      { name: "Total", data: advOfficeRows.map((r) => r.total) },
-                      { name: "Approved", data: advOfficeRows.map((r) => r.approved) },
-                      { name: "Pending", data: advOfficeRows.map((r) => r.pending) },
-                    ]}
+                    customSeries={
+                      advTab === "Fix hoarding"
+                        ? [
+                            { name: "Total Applications", data: advFilteredRows.map((r) => r.totalApplications) },
+                            { name: "Approved", data: advFilteredRows.map((r) => r.approved) },
+                            { name: "Pending", data: advFilteredRows.map((r) => r.pending) },
+                          ]
+                        : [
+                            { name: "Temp Total", data: advFilteredRows.map((r) => r.tempTotal) },
+                            { name: "Approved Applications", data: advFilteredRows.map((r) => r.approved) },
+                            { name: "Pending Applications", data: advFilteredRows.map((r) => r.pending) },
+                          ]
+                    }
                   />
                 ) : isDhuleGrievances ? (
                   <BarChart

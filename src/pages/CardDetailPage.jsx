@@ -11,6 +11,8 @@ import IllegalHoardingDrillDown from "../components/IllegalHoardingDrillDown";
 import AdvertisementDrillDown from "../components/AdvertisementDrillDown";
 
 import GrievancesDrillDown from "../components/GrievancesDrillDown";
+import BombayNursingDrillDown from "../components/BombayNursingDrillDown";
+import dummyBombayNursingRecords from "../data/dhuleBombayNursingData.json";
 const DHULE_UAT_API_BASE = import.meta.env.VITE_DHULE_API_BASE_URL || "https://dmadashboardapiuat.nagarkaryavalinew.com/api";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "https://dmadashboardapi.nagarkaryavalinew.com/api";
@@ -74,7 +76,8 @@ const CARD_COLUMNS_MAP = {
   },
   "tanker": { cols: ["Total Trips", "Completed", "Pending", null] },
   "advertisement": { cols: ["Total Licenses", "Approved", "Pending", "Total Amount"], tableCols: ["Total Licenses", "Approved", "Pending", "Total Amount"] },
-  "bombay nursing act": { cols: ["Total Registrations", "Active", "Expired", null] },
+  "bombay nursing act": { cols: ["Total Application", "Approved Application", "Pending Application", null] },
+  "bombay nursing": { cols: ["Total Application", "Approved Application", "Pending Application", null] },
   "illegal hoarding": { cols: ["Panchnama Count", "Total Notices", "Notice Gen. Amt (In Lacs)", null] },
   "illegal hording": { cols: ["Panchnama Count", "Total Notices", "Notice Gen. Amt (In Lacs)", null] },
   "mandap": { cols: ["Total Applications", "Approved", "Rejected", "Pending"] },
@@ -499,6 +502,7 @@ export default function CardDetailPage() {
   const isDhuleAdvertisement = ulbId === 1670 && titleKey === "advertisement";
   const isDhuleGrievances = ulbId === 1670 && (titleKey === "grievances" || titleKey === "grievance" || titleKey === "crmd");
   const isDhuleMarket = ulbId === 1670 && (titleKey === "market" || titleKey === "market license");
+  const isDhuleBombayNursing = ulbId === 1670 && (titleKey === "bombay nursing act" || titleKey === "bombay nursing" || titleKey === "bombay nursing service" || titleKey === "bna");
   const colConfig = CARD_COLUMNS_MAP[titleKey] || null;
   const cols = colConfig ? colConfig.cols : DEFAULT_COLS;
   const activeCols = cols.filter(Boolean);
@@ -932,12 +936,91 @@ export default function CardDetailPage() {
     );
   }, [mrkStatusRows]);
 
+  // Dhule (ulbId === 1670) Bombay Nursing Act summary table filters, chart & drill-down
+  const [bnaWard, setBnaWard] = useState("ALL");
+  const [bnaFromDate, setBnaFromDate] = useState("");
+  const [bnaToDate, setBnaToDate] = useState("");
+  const [bnaMonth, setBnaMonth] = useState("ALL");
+  const [bnaYear, setBnaYear] = useState("ALL");
+  const [bnaDrillDownFilters, setBnaDrillDownFilters] = useState(null);
+  const bnaLoading = false;
+
+  const bnaWardOptions = useMemo(() => {
+    const wards = Array.from(new Set(dummyBombayNursingRecords.map((r) => r.ward).filter(Boolean)));
+    return wards.sort((a, b) => {
+      const na = parseInt(a.replace(/\D/g, ""), 10);
+      const nb = parseInt(b.replace(/\D/g, ""), 10);
+      if (!Number.isNaN(na) && !Number.isNaN(nb)) return na - nb;
+      return a.localeCompare(b);
+    });
+  }, []);
+
+  const bnaYearOptions = useMemo(() => {
+    return Array.from(new Set(dummyBombayNursingRecords.map((r) => String(r.year)).filter(Boolean))).sort(
+      (a, b) => Number(b) - Number(a)
+    );
+  }, []);
+
+  const bnaMonthOptions = useMemo(() => {
+    return Array.from(new Set(dummyBombayNursingRecords.map((r) => r.month).filter(Boolean))).sort(
+      (a, b) => ilhMonthsOrder.indexOf(a) - ilhMonthsOrder.indexOf(b)
+    );
+  }, []);
+
+  const bnaWardRows = useMemo(() => {
+    if (!isDhuleBombayNursing) return [];
+    const filtered = dummyBombayNursingRecords.filter((item) => {
+      if (bnaWard !== "ALL" && item.ward !== bnaWard) return false;
+      if (bnaFromDate && item.applicationDate < bnaFromDate) return false;
+      if (bnaToDate && item.applicationDate > bnaToDate) return false;
+      if (!bnaFromDate && !bnaToDate) {
+        if (bnaMonth !== "ALL" && item.month !== bnaMonth) return false;
+        if (bnaYear !== "ALL" && String(item.year) !== bnaYear) return false;
+      }
+      return true;
+    });
+
+    const targetWards = bnaWard === "ALL" ? bnaWardOptions : [bnaWard];
+    return targetWards.map((ward) => {
+      const rows = filtered.filter((r) => r.ward === ward);
+      const approved = rows.filter((r) => r.status === "Approved").length;
+      const pending = rows.filter((r) => r.status === "Pending").length;
+      return {
+        ward,
+        total: rows.length,
+        approved,
+        pending,
+      };
+    });
+  }, [isDhuleBombayNursing, bnaWard, bnaFromDate, bnaToDate, bnaMonth, bnaYear, bnaWardOptions]);
+
+  const bnaTotals = useMemo(() => {
+    return bnaWardRows.reduce(
+      (acc, r) => ({
+        total: acc.total + r.total,
+        approved: acc.approved + r.approved,
+        pending: acc.pending + r.pending,
+      }),
+      { total: 0, approved: 0, pending: 0 }
+    );
+  }, [bnaWardRows]);
+
   useEffect(() => {
+    if (isDhuleBombayNursing) {
+      setApiData([]);
+      setError(null);
+      setLoading(false);
+      return;
+    }
     const fetchData = async () => {
       setLoading(true);
       setError(null);
       try {
                const FLAG_OVERRIDE_MAP = {
+          'bombay nursing act': 'BNA',
+          'bombay nursing': 'BNA',
+          'bombay nursing service': 'BNA',
+          'bna': 'BNA',
           'illegal hording': 'ILHORD',
           'illegal hoarding': 'ILHORD',
           'account': 'ACCOUNT',
@@ -1030,7 +1113,7 @@ export default function CardDetailPage() {
       }
     };
     fetchData();
-  }, [titleKey, ulbId]);
+  }, [titleKey, ulbId, isDhuleBombayNursing]);
 
   useEffect(() => {
     if (titleKey !== 'water tax') return;
@@ -1251,6 +1334,12 @@ export default function CardDetailPage() {
             palette={palette}
             onBack={() => setGrvDrillDownFilters(null)}
           />
+        ) : isDhuleBombayNursing && bnaDrillDownFilters ? (
+          <BombayNursingDrillDown
+            initialFilters={bnaDrillDownFilters}
+            palette={palette}
+            onBack={() => setBnaDrillDownFilters(null)}
+          />
 
         ) : (
           <>
@@ -1373,7 +1462,7 @@ export default function CardDetailPage() {
           })}
         </div>
 
-        {!loading && !error && apiData.length === 0 && (
+        {!loading && !error && apiData.length === 0 && !isDhuleBombayNursing && (
           <div style={{
             margin: "12px 0 16px 0",
             padding: "12px 18px",
@@ -1410,7 +1499,7 @@ export default function CardDetailPage() {
                       <rect x="3" y="3" width="18" height="18" rx="2" />
                       <path d="M3 9h18M3 15h18M9 3v18" />
                     </svg>
-                    {isDhuleIllegalHoarding ? `${title} - Officer Wise Summary` : isDhuleAdvertisement ? `${title} - Ward Wise Summary` : isDhuleGrievances ? `${title} - Department Wise Summary` : isDhuleMarket && mrkTab === "Status" ? `${title} License - Status` : `${title} - Monthly Summary`}
+                    {isDhuleIllegalHoarding ? `${title} - Officer Wise Summary` : isDhuleAdvertisement ? `${title} - Ward Wise Summary` : isDhuleGrievances ? `${title} - Department Wise Summary` : isDhuleBombayNursing ? `${title} - Ward Wise Summary` : isDhuleMarket && mrkTab === "Status" ? `${title} License - Status` : `${title} - Monthly Summary`}
                   </h3>
                   <span className="cd-table-count">
                     {isDhuleIllegalHoarding
@@ -1419,6 +1508,8 @@ export default function CardDetailPage() {
                       ? advTab
                       : isDhuleGrievances
                       ? formatPeriodLabel(grvFromDate, grvToDate, grvMonth, grvYear)
+                      : isDhuleBombayNursing
+                      ? formatPeriodLabel(bnaFromDate, bnaToDate, bnaMonth, bnaYear)
                       : isDhuleMarket && mrkTab === "Status"
                       ? (mrkMonth === "ALL" ? "All Months" : mrkMonth)
                       : (activeMonth ? activeMonth : `${tableRows.length} Month${tableRows.length !== 1 ? 's' : ''}`)}
@@ -1737,6 +1828,107 @@ export default function CardDetailPage() {
                         onClick={() => {
                           setMrkWard("ALL");
                           setMrkMonth(mrkDefaultMonth);
+                        }}
+                      >
+                        Reset
+                      </button>
+                    )}
+                  </div>
+                )}
+                {isDhuleBombayNursing && (
+                  <div className="cd-ilh-table-filters">
+                    <div className="cd-ilh-filter-group">
+                      <label htmlFor="bna-ward" className="cd-ilh-filter-label">Ward</label>
+                      <select
+                        id="bna-ward"
+                        className="cd-ilh-select"
+                        value={bnaWard}
+                        onChange={(e) => setBnaWard(e.target.value)}
+                      >
+                        <option value="ALL">All Wards</option>
+                        {bnaWardOptions.map((w) => (
+                          <option key={w} value={w}>{w}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="cd-ilh-filter-group">
+                      <label htmlFor="bna-from-date" className="cd-ilh-filter-label">From Date</label>
+                      <input
+                        id="bna-from-date"
+                        type="date"
+                        className="cd-ilh-input"
+                        value={bnaFromDate}
+                        onChange={(e) => {
+                          setBnaFromDate(e.target.value);
+                          if (e.target.value) {
+                            setBnaMonth("ALL");
+                            setBnaYear("ALL");
+                          }
+                        }}
+                      />
+                    </div>
+                    <div className="cd-ilh-filter-group">
+                      <label htmlFor="bna-to-date" className="cd-ilh-filter-label">To Date</label>
+                      <input
+                        id="bna-to-date"
+                        type="date"
+                        className="cd-ilh-input"
+                        value={bnaToDate}
+                        onChange={(e) => {
+                          setBnaToDate(e.target.value);
+                          if (e.target.value) {
+                            setBnaMonth("ALL");
+                            setBnaYear("ALL");
+                          }
+                        }}
+                      />
+                    </div>
+                    <div className="cd-ilh-filter-group">
+                      <label htmlFor="bna-month" className="cd-ilh-filter-label">Month</label>
+                      <select
+                        id="bna-month"
+                        className="cd-ilh-select"
+                        value={bnaMonth}
+                        onChange={(e) => {
+                          setBnaFromDate("");
+                          setBnaToDate("");
+                          setBnaMonth(e.target.value);
+                        }}
+                      >
+                        <option value="ALL">All Months</option>
+                        {bnaMonthOptions.map((m) => (
+                          <option key={m} value={m}>{m}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="cd-ilh-filter-group">
+                      <label htmlFor="bna-year" className="cd-ilh-filter-label">Year</label>
+                      <select
+                        id="bna-year"
+                        className="cd-ilh-select"
+                        value={bnaYear}
+                        onChange={(e) => {
+                          setBnaFromDate("");
+                          setBnaToDate("");
+                          setBnaYear(e.target.value);
+                        }}
+                      >
+                        <option value="ALL">All Years</option>
+                        {bnaYearOptions.map((y) => (
+                          <option key={y} value={y}>{y}</option>
+                        ))}
+                      </select>
+                    </div>
+                    {(bnaWard !== "ALL" || bnaFromDate !== "" || bnaToDate !== "" || bnaMonth !== "ALL" || bnaYear !== "ALL") && (
+                      <button
+                        type="button"
+                        className="cd-ilh-reset-btn"
+                        onClick={() => {
+                          setBnaWard("ALL");
+                          setBnaFromDate("");
+                          setBnaToDate("");
+                          setBnaMonth("ALL");
+                          setBnaYear("ALL");
                         }}
                       >
                         Reset
@@ -2080,6 +2272,85 @@ export default function CardDetailPage() {
                         )}
                       </tbody>
                     </table>
+                  ) : isDhuleBombayNursing ? (
+                    <table className="cd-table">
+                      <thead>
+                        <tr className="cd-ilh-month-row">
+                          <th>Period</th>
+                          <th colSpan={3} style={{ textAlign: "left" }}>
+                            {formatPeriodLabel(bnaFromDate, bnaToDate, bnaMonth, bnaYear)}
+                          </th>
+                        </tr>
+                        <tr>
+                          <th>Ward</th>
+                          <th style={{ textAlign: "right" }}>Total</th>
+                          <th style={{ textAlign: "right" }}>Approved</th>
+                          <th style={{ textAlign: "right" }}>Pending</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {bnaLoading ? (
+                          <tr><td colSpan={4} style={{ textAlign: "center", padding: "18px", color: "#64748b" }}>Loading Summary...</td></tr>
+                        ) : bnaWardRows.length === 0 ? (
+                          <tr><td colSpan={4} style={{ textAlign: "center", padding: "18px", color: "#64748b" }}>No data found</td></tr>
+                        ) : (
+                          bnaWardRows.map((row) => (
+                            <tr key={row.ward}>
+                              <td style={{ fontWeight: 600 }}>{row.ward}</td>
+                              <td style={{ textAlign: "right" }}>
+                                <span className="cd-table-value">{row.total}</span>
+                              </td>
+                              <td style={{ textAlign: "right" }}>
+                                <span className="cd-table-value">{row.approved}</span>
+                              </td>
+                              <td style={{ textAlign: "right" }}>
+                                <a
+                                  href="#bna-pending-applications"
+                                  className="cd-ilh-link"
+                                  onClick={(e) => {
+                                    e.preventDefault();
+                                    setBnaDrillDownFilters({
+                                      ward: row.ward,
+                                      fromDate: bnaFromDate,
+                                      toDate: bnaToDate,
+                                      month: bnaMonth,
+                                      year: bnaYear,
+                                    });
+                                  }}
+                                >
+                                  {row.pending}
+                                </a>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                        {!bnaLoading && bnaWardRows.length > 0 && (
+                          <tr style={{ fontWeight: "bold", background: "#f8fafc" }}>
+                            <td style={{ color: "#000" }}>Total</td>
+                            <td style={{ textAlign: "right", color: "#000" }}>{bnaTotals.total}</td>
+                            <td style={{ textAlign: "right", color: "#000" }}>{bnaTotals.approved}</td>
+                            <td style={{ textAlign: "right" }}>
+                              <a
+                                href="#bna-pending-applications-all"
+                                className="cd-ilh-link"
+                                onClick={(e) => {
+                                  e.preventDefault();
+                                  setBnaDrillDownFilters({
+                                    ward: bnaWard,
+                                    fromDate: bnaFromDate,
+                                    toDate: bnaToDate,
+                                    month: bnaMonth,
+                                    year: bnaYear,
+                                  });
+                                }}
+                              >
+                                {bnaTotals.pending}
+                              </a>
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
                   ) : (
                   <table className="cd-table">
                     <thead>
@@ -2189,6 +2460,8 @@ export default function CardDetailPage() {
                       ? `Monthly Trend - ${formatPeriodLabel(grvFromDate, grvToDate, grvMonth, grvYear)}`
                       : isDhuleMarket && mrkTab === "Status"
                       ? `Status Trend - ${mrkMonth === "ALL" ? "All Months" : mrkMonth}`
+                      : isDhuleBombayNursing
+                      ? `Monthly Trend - ${formatPeriodLabel(bnaFromDate, bnaToDate, bnaMonth, bnaYear)}`
                       : `Monthly Trend - ${activeMonth ? activeMonth : "All Months"}`}
                   </h3>
                   <div className="cd-chart-controls" style={{ display: 'flex', gap: '8px' }}>
@@ -2275,6 +2548,20 @@ export default function CardDetailPage() {
                     chartType={chartType}
                     customSeries={[
                       { name: "Received", data: mrkStatusRows.map((r) => r.received) },
+                    ]}
+                  />
+                ) : isDhuleBombayNursing ? (
+                  <BarChart
+                    cols={["Total", "Approved", "Pending"]}
+                    metrics={metrics}
+                    color={color}
+                    months={bnaWardRows.map((r) => r.ward)}
+                    apiData={apiData}
+                    chartType={chartType}
+                    customSeries={[
+                      { name: "Total", data: bnaWardRows.map((r) => r.total) },
+                      { name: "Approved", data: bnaWardRows.map((r) => r.approved) },
+                      { name: "Pending", data: bnaWardRows.map((r) => r.pending) },
                     ]}
                   />
                 ) : (

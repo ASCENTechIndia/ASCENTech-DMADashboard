@@ -609,22 +609,15 @@ export default function CardDetailPage() {
     );
   }, [ilhOfficeRows]);
 
-  // Dhule (ulbId === 1670) Advertisement summary table tabs, filters & live UAT API call
-  const advDefaultMonth = ilhMonthsOrder[new Date().getMonth()] || "Nov";
+  // Dhule (ulbId === 1670) Advertisement summary table tabs & live API call
   const [advTab, setAdvTab] = useState("Fix hoarding");
-  const [advWard, setAdvWard] = useState("ALL");
-  const [advFromDate, setAdvFromDate] = useState("");
-  const [advToDate, setAdvToDate] = useState("");
-  const [advMonth, setAdvMonth] = useState();
-  const [advYear, setAdvYear] = useState("ALL");
   const [advDrillDownFilters, setAdvDrillDownFilters] = useState(null);
   const [advRawRows, setAdvRawRows] = useState([]);
   const [advLoading, setAdvLoading] = useState(false);
 
-  const advYearOptions = useMemo(() => {
-    const currentYear = new Date().getFullYear();
-    return Array.from({ length: 5 }, (_, idx) => String(currentYear - idx));
-  }, []);
+  const advSelectedMonthCode = activeMonth
+    ? activeMonth.trim().slice(0, 3).toUpperCase()
+    : "";
 
   useEffect(() => {
     if (!isDhuleAdvertisement) return;
@@ -638,33 +631,16 @@ export default function CardDetailPage() {
             : "ADVERTISEMENT_FIXED";
         const isTemp = advTab === "Temporary Hoarding";
 
-        let startdt = "";
-        let enddt = "";
-        let status = "";
-        let statusid = "";
-
-        if (advFromDate || advToDate) {
-          startdt = advFromDate || "";
-          enddt = advToDate || "";
-        } else if (advMonth !== "ALL") {
-          status = '"MONTH"';
-          statusid = advMonth.toUpperCase();
-        } else if (advYear !== "ALL") {
-          startdt = `${advYear}-01-01`;
-          enddt = `${advYear}-12-31`;
-        }
-
         const res = await axios.get(
-          `${DHULE_UAT_API_BASE}/dashboard/DhuleDashboardFetch`,
+          `${DHULE_PREPROD_API_BASE}/dashboard/DhuleDashboardFetch`,
           {
             params: {
               ulbid: 1670,
               userId: 151,
               flag,
-              startdt,
-              enddt,
-              status,
-              statusid,
+              startdt: "",
+              enddt: "",
+              statusid: advSelectedMonthCode,
             },
           }
         );
@@ -681,7 +657,7 @@ export default function CardDetailPage() {
             : res.data.data.map((row) => ({
                 wardName: row.ward_name != null ? String(row.ward_name) : "-",
                 wardId: row.wardid ?? null,
-                fixedTotal: Number(row.fixed_total) || 0,
+                fixedTotal: Number(row.fixed_total ?? row.total_applications) || 0,
                 totalApplications: Number(row.total_applications) || 0,
                 approved: Number(row.approved) || 0,
                 pending: Number(row.pending) || 0,
@@ -711,27 +687,10 @@ export default function CardDetailPage() {
     return () => {
       isActive = false;
     };
-  }, [isDhuleAdvertisement, advTab, advFromDate, advToDate, advMonth, advYear]);
-
-  const advWardOptions = useMemo(() => {
-    const wards = Array.from(
-      new Set(advRawRows.map((r) => r.wardName).filter((w) => w && w !== "-"))
-    );
-    return wards.sort((a, b) => {
-      const na = parseInt(a, 10);
-      const nb = parseInt(b, 10);
-      if (!Number.isNaN(na) && !Number.isNaN(nb)) return na - nb;
-      return a.localeCompare(b);
-    });
-  }, [advRawRows]);
-
-  const advFilteredRows = useMemo(() => {
-    if (advWard === "ALL") return advRawRows;
-    return advRawRows.filter((r) => r.wardName === advWard);
-  }, [advRawRows, advWard]);
+  }, [isDhuleAdvertisement, advTab, advSelectedMonthCode]);
 
   const advTotals = useMemo(() => {
-    return advFilteredRows.reduce(
+    return advRawRows.reduce(
       (acc, r) => ({
         fixedTotal: acc.fixedTotal + (r.fixedTotal || 0),
         totalApplications: acc.totalApplications + (r.totalApplications || 0),
@@ -741,7 +700,7 @@ export default function CardDetailPage() {
       }),
       { fixedTotal: 0, totalApplications: 0, tempTotal: 0, approved: 0, pending: 0 }
     );
-  }, [advFilteredRows]);
+  }, [advRawRows]);
 
     // Dhule (ulbId === 1670) Grievances Department-wise summary table filters & live API call
   const [grvFromDate, setGrvFromDate] = useState("");
@@ -852,15 +811,14 @@ export default function CardDetailPage() {
     );
   }, [grvDeptRows]);
 
-  // Dhule (ulbId === 1670) Market License Status tab, filters (Ward & Month) & live UAT API call
-  const mrkDefaultMonth = ilhMonthsOrder[new Date().getMonth()] || "Nov";
+  // Dhule (ulbId === 1670) Market License Status tab & live API call
   const [mrkTab, setMrkTab] = useState("Status");
-  const [mrkWard, setMrkWard] = useState("ALL");
-  const [mrkMonth, setMrkMonth] = useState(mrkDefaultMonth);
   const [mrkRawRows, setMrkRawRows] = useState([]);
   const [mrkLoading, setMrkLoading] = useState(false);
 
-  const mrkMonthOptions = ilhMonthsOrder;
+  const mrkSelectedMonthCode = activeMonth
+    ? activeMonth.trim().slice(0, 3).toUpperCase()
+    : "";
 
   useEffect(() => {
     if (!isDhuleMarket || mrkTab !== "Status") return;
@@ -869,7 +827,7 @@ export default function CardDetailPage() {
       setMrkLoading(true);
       try {
         const res = await axios.get(
-          `${DHULE_UAT_API_BASE}/dashboard/DhuleDashboardFetch`,
+          `${DHULE_PREPROD_API_BASE}/dashboard/DhuleDashboardFetch`,
           {
             params: {
               ulbid: 1670,
@@ -877,8 +835,7 @@ export default function CardDetailPage() {
               flag: "MARKET",
               startdt: "",
               enddt: "",
-              status: mrkMonth !== "ALL" ? "MONTH" : "",
-              statusid: mrkMonth !== "ALL" ? mrkMonth.toUpperCase() : "",
+              statusid: mrkSelectedMonthCode,
             },
           }
         );
@@ -916,25 +873,16 @@ export default function CardDetailPage() {
     return () => {
       isActive = false;
     };
-  }, [isDhuleMarket, mrkTab, mrkMonth]);
-
-  const mrkWardOptions = useMemo(() => {
-    return Array.from(new Set(mrkRawRows.map((r) => r.ward).filter((w) => w && w !== "-")));
-  }, [mrkRawRows]);
-
-  const mrkStatusRows = useMemo(() => {
-    if (mrkWard === "ALL") return mrkRawRows;
-    return mrkRawRows.filter((r) => r.ward === mrkWard);
-  }, [mrkRawRows, mrkWard]);
+  }, [isDhuleMarket, mrkTab, mrkSelectedMonthCode]);
 
   const mrkStatusTotals = useMemo(() => {
-    return mrkStatusRows.reduce(
+    return mrkRawRows.reduce(
       (acc, r) => ({
         received: acc.received + r.received,
       }),
       { received: 0 }
     );
-  }, [mrkStatusRows]);
+  }, [mrkRawRows]);
 
   // Dhule (ulbId === 1670) Bombay Nursing summary table filters, chart & live API call
   const [bnaFromDate, setBnaFromDate] = useState("");
@@ -1438,6 +1386,7 @@ export default function CardDetailPage() {
             </div>
           </div>
         </div>
+        {!(isDhuleMarket && mrkTab === "Status") && (
         <div className="cd-stats-grid">
           {statCards.map((sc, i) => {
             const numVal = Number(String(sc.value).replace(/,/g, ""));
@@ -1485,6 +1434,7 @@ export default function CardDetailPage() {
             );
           })}
         </div>
+        )}
 
         {!loading && !error && apiData.length === 0 && !isDhuleBombayNursing && (
           <div style={{
@@ -1535,7 +1485,7 @@ export default function CardDetailPage() {
                       : isDhuleBombayNursing
                       ? formatPeriodLabel(bnaFromDate, bnaToDate, bnaMonth, bnaYear)
                       : isDhuleMarket && mrkTab === "Status"
-                      ? (mrkMonth === "ALL" ? "All Months" : mrkMonth)
+                      ? (activeMonth || "All Months")
                       : (activeMonth ? activeMonth : `${tableRows.length} Month${tableRows.length !== 1 ? 's' : ''}`)}
                   </span>
                 </div>
@@ -1625,107 +1575,6 @@ export default function CardDetailPage() {
                     )}
                   </div>
                 )}
-                {isDhuleAdvertisement && (
-                  <div className="cd-ilh-table-filters">
-                    <div className="cd-ilh-filter-group">
-                      <label htmlFor="adv-ward" className="cd-ilh-filter-label">Ward</label>
-                      <select
-                        id="adv-ward"
-                        className="cd-ilh-select"
-                        value={advWard}
-                        onChange={(e) => setAdvWard(e.target.value)}
-                      >
-                        <option value="ALL">All Wards</option>
-                        {advWardOptions.map((w) => (
-                          <option key={w} value={w}>{w}</option>
-                        ))}
-                      </select>
-                    </div>
-                    {/* <div className="cd-ilh-filter-group">
-                      <label htmlFor="adv-from-date" className="cd-ilh-filter-label">From Date</label>
-                      <input
-                        id="adv-from-date"
-                        type="date"
-                        className="cd-ilh-input"
-                        value={advFromDate}
-                        onChange={(e) => {
-                          setAdvFromDate(e.target.value);
-                          if (e.target.value) {
-                            setAdvMonth("ALL");
-                            setAdvYear("ALL");
-                          }
-                        }}
-                      />
-                    </div>
-                    <div className="cd-ilh-filter-group">
-                      <label htmlFor="adv-to-date" className="cd-ilh-filter-label">To Date</label>
-                      <input
-                        id="adv-to-date"
-                        type="date"
-                        className="cd-ilh-input"
-                        value={advToDate}
-                        onChange={(e) => {
-                          setAdvToDate(e.target.value);
-                          if (e.target.value) {
-                            setAdvMonth("ALL");
-                            setAdvYear("ALL");
-                          }
-                        }}
-                      />
-                    </div> */}
-                    <div className="cd-ilh-filter-group">
-                      <label htmlFor="adv-month" className="cd-ilh-filter-label">Month</label>
-                      <select
-                        id="adv-month"
-                        className="cd-ilh-select"
-                        value={advMonth}
-                        onChange={(e) => {
-                          setAdvFromDate("");
-                          setAdvToDate("");
-                          setAdvMonth(e.target.value);
-                        }}
-                      >
-                        <option value="ALL">All Months</option>
-                        {ilhMonthsOrder.map((m) => (
-                          <option key={m} value={m}>{m}</option>
-                        ))}
-                      </select>
-                    </div>
-                    {/* <div className="cd-ilh-filter-group">
-                      <label htmlFor="adv-year" className="cd-ilh-filter-label">Year</label>
-                      <select
-                        id="adv-year"
-                        className="cd-ilh-select"
-                        value={advYear}
-                        onChange={(e) => {
-                          setAdvFromDate("");
-                          setAdvToDate("");
-                          setAdvYear(e.target.value);
-                        }}
-                      >
-                        <option value="ALL">All Years</option>
-                        {advYearOptions.map((y) => (
-                          <option key={y} value={y}>{y}</option>
-                        ))}
-                      </select>
-                    </div> */}
-                    {(advWard !== "ALL" || advFromDate !== "" || advToDate !== "" || advMonth !== advDefaultMonth || advYear !== "ALL") && (
-                      <button
-                        type="button"
-                        className="cd-ilh-reset-btn"
-                        onClick={() => {
-                          setAdvWard("ALL");
-                          setAdvFromDate("");
-                          setAdvToDate("");
-                          setAdvMonth(advDefaultMonth);
-                          setAdvYear("ALL");
-                        }}
-                      >
-                        Reset
-                      </button>
-                    )}
-                  </div>
-                )}
                 {isDhuleGrievances && (
                   <div className="cd-ilh-table-filters">
                     <div className="cd-ilh-filter-group">
@@ -1805,53 +1654,6 @@ export default function CardDetailPage() {
                           setGrvToDate("");
                           setGrvMonth("ALL");
                           setGrvYear("ALL");
-                        }}
-                      >
-                        Reset
-                      </button>
-                    )}
-                  </div>
-                )}
-                {isDhuleMarket && mrkTab === "Status" && (
-                  <div className="cd-ilh-table-filters">
-                    <div className="cd-ilh-filter-group">
-                      <label htmlFor="mrk-ward" className="cd-ilh-filter-label">Ward</label>
-                      <select
-                        id="mrk-ward"
-                        className="cd-ilh-select"
-                        value={mrkWard}
-                        onChange={(e) => setMrkWard(e.target.value)}
-                      >
-                        <option value="ALL">All Wards</option>
-                        {mrkWardOptions.map((w) => (
-                          <option key={w} value={w}>{w}</option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="cd-ilh-filter-group">
-                      <label htmlFor="mrk-month" className="cd-ilh-filter-label">Month</label>
-                      <select
-                        id="mrk-month"
-                        className="cd-ilh-select"
-                        value={mrkMonth}
-                        onChange={(e) => {
-                          setMrkMonth(e.target.value);
-                          setMrkWard("ALL");
-                        }}
-                      >
-                        <option value="ALL">All Months</option>
-                        {mrkMonthOptions.map((m) => (
-                          <option key={m} value={m}>{m}</option>
-                        ))}
-                      </select>
-                    </div>
-                    {(mrkWard !== "ALL" || mrkMonth !== mrkDefaultMonth) && (
-                      <button
-                        type="button"
-                        className="cd-ilh-reset-btn"
-                        onClick={() => {
-                          setMrkWard("ALL");
-                          setMrkMonth(mrkDefaultMonth);
                         }}
                       >
                         Reset
@@ -2031,15 +1833,8 @@ export default function CardDetailPage() {
                     advTab === "Fix hoarding" ? (
                       <table className="cd-table">
                         <thead>
-                          <tr className="cd-ilh-month-row">
-                            <th>Tab / Month</th>
-                            <th colSpan={4} style={{ textAlign: "left" }}>
-                              {advTab} — {formatPeriodLabel(advFromDate, advToDate, advMonth, advYear)}
-                            </th>
-                          </tr>
                           <tr>
                             <th>Ward</th>
-                            <th style={{ textAlign: "right" }}>Fixed Total</th>
                             <th style={{ textAlign: "right" }}>Total Applications</th>
                             <th style={{ textAlign: "right" }}>Approved</th>
                             <th style={{ textAlign: "right" }}>Pending</th>
@@ -2047,16 +1842,13 @@ export default function CardDetailPage() {
                         </thead>
                         <tbody>
                           {advLoading ? (
-                            <tr><td colSpan={5} style={{ textAlign: "center", padding: "18px", color: "#64748b" }}>Loading Summary...</td></tr>
-                          ) : advFilteredRows.length === 0 ? (
-                            <tr><td colSpan={5} style={{ textAlign: "center", padding: "18px", color: "#64748b" }}>No data found</td></tr>
+                            <tr><td colSpan={4} style={{ textAlign: "center", padding: "18px", color: "#64748b" }}>Loading Summary...</td></tr>
+                          ) : advRawRows.length === 0 ? (
+                            <tr><td colSpan={4} style={{ textAlign: "center", padding: "18px", color: "#64748b" }}>No data found</td></tr>
                           ) : (
-                            advFilteredRows.map((row, idx) => (
+                            advRawRows.map((row, idx) => (
                               <tr key={`${row.wardName}-${row.wardId ?? idx}`}>
                                 <td style={{ fontWeight: 600 }}>{row.wardName}</td>
-                                <td style={{ textAlign: "right" }}>
-                                  <span className="cd-table-value">{row.fixedTotal}</span>
-                                </td>
                                 <td style={{ textAlign: "right" }}>
                                   <span className="cd-table-value">{row.totalApplications}</span>
                                 </td>
@@ -2073,13 +1865,10 @@ export default function CardDetailPage() {
                                         hoardingType: advTab,
                                         wardName: row.wardName,
                                         wardId: row.wardId,
+                                        month: advSelectedMonthCode,
                                         wardList: advRawRows
                                           .filter((r) => r.wardId != null)
                                           .map((r) => ({ wardId: String(r.wardId), wardName: r.wardName })),
-                                        fromDate: advFromDate,
-                                        toDate: advToDate,
-                                        month: advMonth,
-                                        year: advYear,
                                       });
                                     }}
                                   >
@@ -2089,10 +1878,9 @@ export default function CardDetailPage() {
                               </tr>
                             ))
                           )}
-                          {!advLoading && advFilteredRows.length > 0 && (
+                          {!advLoading && advRawRows.length > 0 && (
                             <tr style={{ fontWeight: "bold", background: "#f8fafc" }}>
                               <td style={{ color: "#000" }}>Total</td>
-                              <td style={{ textAlign: "right", color: "#000" }}>{advTotals.fixedTotal}</td>
                               <td style={{ textAlign: "right", color: "#000" }}>{advTotals.totalApplications}</td>
                               <td style={{ textAlign: "right", color: "#000" }}>{advTotals.approved}</td>
                               <td style={{ textAlign: "right" }}>
@@ -2101,21 +1889,14 @@ export default function CardDetailPage() {
                                   className="cd-ilh-link"
                                   onClick={(e) => {
                                     e.preventDefault();
-                                    const matchedWard =
-                                      advWard !== "ALL"
-                                        ? advRawRows.find((r) => r.wardName === advWard)
-                                        : null;
                                     setAdvDrillDownFilters({
                                       hoardingType: advTab,
-                                      wardName: advWard,
-                                      wardId: matchedWard?.wardId ?? "ALL",
+                                      wardName: advRawRows.length === 1 ? advRawRows[0].wardName : "ALL",
+                                      wardId: advRawRows.length === 1 && advRawRows[0].wardId != null ? advRawRows[0].wardId : "ALL",
+                                      month: advSelectedMonthCode,
                                       wardList: advRawRows
                                         .filter((r) => r.wardId != null)
                                         .map((r) => ({ wardId: String(r.wardId), wardName: r.wardName })),
-                                      fromDate: advFromDate,
-                                      toDate: advToDate,
-                                      month: advMonth,
-                                      year: advYear,
                                     });
                                   }}
                                 >
@@ -2129,12 +1910,6 @@ export default function CardDetailPage() {
                     ) : (
                       <table className="cd-table">
                         <thead>
-                          <tr className="cd-ilh-month-row">
-                            <th>Tab / Month</th>
-                            <th colSpan={3} style={{ textAlign: "left" }}>
-                              {advTab} — {formatPeriodLabel(advFromDate, advToDate, advMonth, advYear)}
-                            </th>
-                          </tr>
                           <tr>
                             <th>Ward</th>
                             <th style={{ textAlign: "right" }}>Temp Total</th>
@@ -2145,10 +1920,10 @@ export default function CardDetailPage() {
                         <tbody>
                           {advLoading ? (
                             <tr><td colSpan={4} style={{ textAlign: "center", padding: "18px", color: "#64748b" }}>Loading Summary...</td></tr>
-                          ) : advFilteredRows.length === 0 ? (
+                          ) : advRawRows.length === 0 ? (
                             <tr><td colSpan={4} style={{ textAlign: "center", padding: "18px", color: "#64748b" }}>No data found</td></tr>
                           ) : (
-                            advFilteredRows.map((row, idx) => (
+                            advRawRows.map((row, idx) => (
                               <tr key={`${row.wardName}-${idx}`}>
                                 <td style={{ fontWeight: 600 }}>{row.wardName}</td>
                                 <td style={{ textAlign: "right" }}>
@@ -2163,7 +1938,7 @@ export default function CardDetailPage() {
                               </tr>
                             ))
                           )}
-                          {!advLoading && advFilteredRows.length > 0 && (
+                          {!advLoading && advRawRows.length > 0 && (
                             <tr style={{ fontWeight: "bold", background: "#f8fafc" }}>
                               <td style={{ color: "#000" }}>Total</td>
                               <td style={{ textAlign: "right", color: "#000" }}>{advTotals.tempTotal}</td>
@@ -2263,9 +2038,9 @@ export default function CardDetailPage() {
                       <tbody>
                         {mrkLoading ? (
                           <tr><td colSpan={2} style={{ textAlign: "center", padding: "18px", color: "#64748b" }}>Loading Status...</td></tr>
-                        ) : mrkStatusRows.length === 0 ? (
+                        ) : mrkRawRows.length === 0 ? (
                           <tr><td colSpan={2} style={{ textAlign: "center", padding: "24px", color: "#64748b" }}>No records found for selected filters.</td></tr>
-                        ) : mrkStatusRows.map((row) => (
+                        ) : mrkRawRows.map((row) => (
                           <tr key={row.ward}>
                             <td style={{ fontWeight: 600 }}>{row.ward}</td>
                             <td style={{ textAlign: "right" }}>
@@ -2273,7 +2048,7 @@ export default function CardDetailPage() {
                             </td>
                           </tr>
                         ))}
-                        {!mrkLoading && mrkStatusRows.length > 0 && (
+                        {!mrkLoading && mrkRawRows.length > 0 && (
                           <tr style={{ fontWeight: "bold", background: "#f8fafc" }}>
                             <td style={{ color: "#000" }}>Total</td>
                             <td style={{ textAlign: "right", color: "#000" }}>{mrkStatusTotals.received}</td>
@@ -2464,11 +2239,11 @@ export default function CardDetailPage() {
                     {isDhuleIllegalHoarding
                       ? `Monthly Trend - ${formatPeriodLabel(ilhFromDate, ilhToDate, ilhMonth, ilhYear)}`
                       : isDhuleAdvertisement
-                      ? `Monthly Trend - ${advTab} (${formatPeriodLabel(advFromDate, advToDate, advMonth, advYear)})`
+                      ? `Monthly Trend - ${advTab} (${activeMonth || "All Months"})`
                       : isDhuleGrievances
                       ? `Monthly Trend - ${formatPeriodLabel(grvFromDate, grvToDate, grvMonth, grvYear)}`
                       : isDhuleMarket && mrkTab === "Status"
-                      ? `Status Trend - ${mrkMonth === "ALL" ? "All Months" : mrkMonth}`
+                      ? `Status Trend - ${activeMonth || "All Months"}`
                       : isDhuleBombayNursing
                       ? `Monthly Trend - ${formatPeriodLabel(bnaFromDate, bnaToDate, bnaMonth, bnaYear)}`
                       : `Monthly Trend - ${activeMonth ? activeMonth : "All Months"}`}
@@ -2516,20 +2291,20 @@ export default function CardDetailPage() {
                     }
                     metrics={metrics}
                     color={color}
-                    months={advFilteredRows.map((r) => (r.wardName === "HO" ? "HO" : `Ward ${r.wardName}`))}
+                    months={advRawRows.map((r) => (/^\d+$/.test(String(r.wardName).trim()) ? `Ward ${r.wardName}` : r.wardName))}
                     apiData={apiData}
                     chartType={chartType}
                     customSeries={
                       advTab === "Fix hoarding"
                         ? [
-                            { name: "Total Applications", data: advFilteredRows.map((r) => r.totalApplications) },
-                            { name: "Approved", data: advFilteredRows.map((r) => r.approved) },
-                            { name: "Pending", data: advFilteredRows.map((r) => r.pending) },
+                            { name: "Total Applications", data: advRawRows.map((r) => r.totalApplications) },
+                            { name: "Approved", data: advRawRows.map((r) => r.approved) },
+                            { name: "Pending", data: advRawRows.map((r) => r.pending) },
                           ]
                         : [
-                            { name: "Temp Total", data: advFilteredRows.map((r) => r.tempTotal) },
-                            { name: "Approved Applications", data: advFilteredRows.map((r) => r.approved) },
-                            { name: "Pending Applications", data: advFilteredRows.map((r) => r.pending) },
+                            { name: "Temp Total", data: advRawRows.map((r) => r.tempTotal) },
+                            { name: "Approved Applications", data: advRawRows.map((r) => r.approved) },
+                            { name: "Pending Applications", data: advRawRows.map((r) => r.pending) },
                           ]
                     }
                   />
@@ -2552,11 +2327,11 @@ export default function CardDetailPage() {
                     cols={["Received"]}
                     metrics={metrics}
                     color={color}
-                    months={mrkStatusRows.map((r) => r.ward)}
+                    months={mrkRawRows.map((r) => r.ward)}
                     apiData={apiData}
                     chartType={chartType}
                     customSeries={[
-                      { name: "Received", data: mrkStatusRows.map((r) => r.received) },
+                      { name: "Received", data: mrkRawRows.map((r) => r.received) },
                     ]}
                   />
                 ) : isDhuleBombayNursing ? (

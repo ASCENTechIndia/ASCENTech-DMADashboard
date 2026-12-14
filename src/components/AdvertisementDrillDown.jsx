@@ -1,32 +1,21 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import axios from "axios";
-import { FaClock, FaBuilding, FaCalendarAlt, FaTimes } from "react-icons/fa";
+import { FaFileExcel, FaTimes } from "react-icons/fa";
 
-const DHULE_UAT_API_BASE =
-  import.meta.env.VITE_DHULE_API_BASE_URL ||
-  "https://dmadashboardapiuat.nagarkaryavalinew.com/api";
+const DHULE_PREPROD_API_BASE =
+  import.meta.env.VITE_DHULE_PREPROD_API_BASE_URL ||
+  "https://dashboardprepordapi.dhulecorporation.in/api";
 
-const MONTHS_ORDER = [
-  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-];
-
-function formatApplicationRecord(row, index = 0, wardMap = {}) {
+function formatApplicationRecord(row, index = 0) {
   const rawWard = row.ward != null ? String(row.ward) : "-";
   const rawDate = row.application_date ? String(row.application_date) : "";
   const isoDate = rawDate ? rawDate.slice(0, 10) : "-";
-  const parsedMonth =
-    isoDate.length >= 7 ? MONTHS_ORDER[Number(isoDate.slice(5, 7)) - 1] || "" : "";
-  const parsedYear = isoDate.length >= 4 ? isoDate.slice(0, 4) : "";
 
   return {
     id: `${row.application_no || "ADV"}-${index}`,
     applicationNo: row.application_no || "-",
     applicationDate: isoDate,
-    month: parsedMonth,
-    year: parsedYear,
-    wardId: rawWard,
-    ward: wardMap[rawWard] ? wardMap[rawWard] : rawWard,
+    ward: rawWard,
     assignBy: row.assign_by || "-",
   };
 }
@@ -37,40 +26,18 @@ export default function AdvertisementDrillDown({
   onBack,
 }) {
   const selectedTab = initialFilters.hoardingType || "Fix hoarding";
-  const [selectedWardId, setSelectedWardId] = useState(
+  const selectedWardId =
     initialFilters.wardId != null && initialFilters.wardId !== "ALL"
       ? String(initialFilters.wardId)
-      : "ALL"
-  );
-  const [selectedFromDate, setSelectedFromDate] = useState(initialFilters.fromDate || "");
-  const [selectedToDate, setSelectedToDate] = useState(initialFilters.toDate || "");
-  const [selectedMonth, setSelectedMonth] = useState(initialFilters.month || "ALL");
-  const [selectedYear, setSelectedYear] = useState(initialFilters.year || "ALL");
-  const [searchText, setSearchText] = useState("");
+      : "";
+  const selectedMonth = initialFilters.month
+    ? String(initialFilters.month).trim().toUpperCase()
+    : "";
 
-  const knownWards = useMemo(
-    () => (Array.isArray(initialFilters.wardList) ? initialFilters.wardList : []),
-    [initialFilters.wardList]
-  );
   const [records, setRecords] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [selectedRecord, setSelectedRecord] = useState(null);
-
-  const wardNameMap = useMemo(() => {
-    const map = {};
-    knownWards.forEach((w) => {
-      if (w.wardId != null) {
-        map[String(w.wardId)] = w.wardName || String(w.wardId);
-      }
-    });
-    return map;
-  }, [knownWards]);
-
-  const yearOptions = useMemo(() => {
-    const currentYear = new Date().getFullYear();
-    return Array.from({ length: 5 }, (_, idx) => String(currentYear - idx));
-  }, []);
 
   useEffect(() => {
     let isActive = true;
@@ -78,52 +45,48 @@ export default function AdvertisementDrillDown({
       setLoading(true);
       setError(null);
       try {
-        let status = "";
-        let statusid = "";
-        let startdt = "";
-        let enddt = "";
+        const wardIds = selectedWardId
+          ? [selectedWardId]
+          : Array.isArray(initialFilters.wardList)
+          ? initialFilters.wardList.map((w) => String(w.wardId)).filter(Boolean)
+          : [];
 
-        if (selectedFromDate || selectedToDate) {
-          startdt = selectedFromDate || "";
-          enddt = selectedToDate || "";
+        if (wardIds.length === 0) {
+          setRecords([]);
+          return;
         }
 
-        if (selectedMonth !== "ALL" && selectedWardId !== "ALL") {
-          status = '"MONTH-WARDID"';
-          statusid = `${selectedMonth.toUpperCase()}~${selectedWardId}`;
-        } else if (selectedMonth !== "ALL") {
-          status = '"MONTH-WARDID"';
-          statusid = `${selectedMonth.toUpperCase()}~ALL`;
-        } else if (selectedWardId !== "ALL") {
-          status = '"MONTH-WARDID"';
-          statusid = `ALL~${selectedWardId}`;
-        }
-
-        const res = await axios.get(
-          `${DHULE_UAT_API_BASE}/dashboard/DhuleDashboardFetch`,
-          {
+        const fetchByWard = (wid) =>
+          axios.get(`${DHULE_PREPROD_API_BASE}/dashboard/DhuleDashboardFetch`, {
             params: {
               ulbid: 1670,
               userId: 151,
               flag: "ADVERTISEMENT_FIXED",
-              startdt,
-              enddt,
-              status,
-              statusid,
+              startdt: "",
+              enddt: "",
+              statusid: selectedMonth ? `${selectedMonth}~${wid}` : `~${wid}`,
             },
-          }
-        );
+          });
+
+        const responses = await Promise.all(wardIds.map(fetchByWard));
+
         if (!isActive) return;
 
-        if (res.data?.success && Array.isArray(res.data.data)) {
-          setRecords(
-            res.data.data.map((row, idx) =>
-              formatApplicationRecord(row, idx, wardNameMap)
-            )
-          );
-          return;
-        }
-        setRecords([]);
+        const allRows = [];
+        const seenApps = new Set();
+        responses.forEach((res) => {
+          if (res.data?.success && Array.isArray(res.data.data)) {
+            res.data.data.forEach((row) => {
+              const dedupKey = `${row.application_no || ""}|${row.application_date || ""}|${row.ward || ""}`;
+              if (!seenApps.has(dedupKey)) {
+                seenApps.add(dedupKey);
+                allRows.push(row);
+              }
+            });
+          }
+        });
+
+        setRecords(allRows.map(formatApplicationRecord));
       } catch (err) {
         if (!isActive) return;
         console.error("Advertisement Fixed DrillDown API error:", err?.message || err);
@@ -138,89 +101,29 @@ export default function AdvertisementDrillDown({
     return () => {
       isActive = false;
     };
-  }, [selectedWardId, selectedMonth, selectedFromDate, selectedToDate, wardNameMap]);
+  }, [selectedWardId, selectedMonth, initialFilters.wardList]);
 
-  const wardOptions = useMemo(() => {
-    const map = new Map();
-    knownWards.forEach((w) => {
-      if (w.wardId != null) map.set(String(w.wardId), w.wardName || String(w.wardId));
-    });
-    records.forEach((r) => {
-      if (r.wardId && r.wardId !== "-" && !map.has(r.wardId)) {
-        map.set(r.wardId, r.ward || r.wardId);
-      }
-    });
-    return Array.from(map.entries())
-      .map(([wardId, wardName]) => ({ wardId, wardName }))
-      .sort((a, b) => {
-        const na = parseInt(a.wardName, 10);
-        const nb = parseInt(b.wardName, 10);
-        if (!Number.isNaN(na) && !Number.isNaN(nb)) return na - nb;
-        return a.wardName.localeCompare(b.wardName);
-      });
-  }, [knownWards, records]);
-
-  const filteredRecords = useMemo(() => {
-    const q = searchText.trim().toLowerCase();
-    return records.filter((item) => {
-      if (selectedFromDate && item.applicationDate !== "-" && item.applicationDate < selectedFromDate) {
-        return false;
-      }
-      if (selectedToDate && item.applicationDate !== "-" && item.applicationDate > selectedToDate) {
-        return false;
-      }
-      if (!selectedFromDate && !selectedToDate && selectedYear !== "ALL") {
-        if (item.year && item.year !== selectedYear) return false;
-      }
-      if (!q) return true;
-      return (
-        item.applicationNo.toLowerCase().includes(q) ||
-        item.ward.toLowerCase().includes(q) ||
-        item.assignBy.toLowerCase().includes(q) ||
-        item.applicationDate.toLowerCase().includes(q)
-      );
-    });
-  }, [records, searchText, selectedFromDate, selectedToDate, selectedYear]);
-
-  const selectedWardLabel =
-    selectedWardId === "ALL"
-      ? "All Wards"
-      : wardNameMap[selectedWardId] || `Ward ${selectedWardId}`;
-
-  const periodLabel = useMemo(() => {
-    if (selectedFromDate || selectedToDate) {
-      if (selectedFromDate && selectedToDate) return `${selectedFromDate} to ${selectedToDate}`;
-      return selectedFromDate ? `From ${selectedFromDate}` : `Up to ${selectedToDate}`;
-    }
-    if (selectedMonth === "ALL") {
-      return `All Months${selectedYear !== "ALL" ? ` ${selectedYear}` : ""}`;
-    }
-    return `${selectedMonth}${selectedYear !== "ALL" ? ` ${selectedYear}` : ""}`;
-  }, [selectedFromDate, selectedToDate, selectedMonth, selectedYear]);
-
-  const handleFromDateChange = (val) => {
-    setSelectedFromDate(val);
-    if (val) {
-      setSelectedMonth("ALL");
-      setSelectedYear("ALL");
-    }
-  };
-
-  const handleToDateChange = (val) => {
-    setSelectedToDate(val);
-    if (val) {
-      setSelectedMonth("ALL");
-      setSelectedYear("ALL");
-    }
-  };
-
-  const handleResetFilters = () => {
-    setSelectedWardId("ALL");
-    setSelectedFromDate("");
-    setSelectedToDate("");
-    setSelectedMonth("ALL");
-    setSelectedYear("ALL");
-    setSearchText("");
+  const handleExportExcel = async () => {
+    if (records.length === 0) return;
+    const XLSX = await import("xlsx");
+    const exportRows = records.map((rec, idx) => ({
+      "Sr. No.": idx + 1,
+      "Application No": rec.applicationNo,
+      "Application Date": rec.applicationDate,
+      Ward: rec.ward,
+      "Assign By": rec.assignBy,
+    }));
+    const worksheet = XLSX.utils.json_to_sheet(exportRows);
+    worksheet["!cols"] = [
+      { wch: 8 },
+      { wch: 24 },
+      { wch: 16 },
+      { wch: 36 },
+      { wch: 22 },
+    ];
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Pending Applications");
+    XLSX.writeFile(workbook, "Advertisement_Pending_Applications.xlsx");
   };
 
   return (
@@ -247,144 +150,28 @@ export default function AdvertisementDrillDown({
           </p>
         </div>
 
-        <div className="cd-ilh-filters">
-          <div className="cd-ilh-filter-group">
-            <label htmlFor="adv-dd-ward" className="cd-ilh-filter-label">Ward</label>
-            <select
-              id="adv-dd-ward"
-              className="cd-ilh-select"
-              value={selectedWardId}
-              onChange={(e) => setSelectedWardId(e.target.value)}
-            >
-              <option value="ALL">All Wards</option>
-              {wardOptions.map((w) => (
-                <option key={w.wardId} value={w.wardId}>
-                  {w.wardName}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="cd-ilh-filter-group">
-            <label htmlFor="adv-dd-from-date" className="cd-ilh-filter-label">From Date</label>
-            <input
-              id="adv-dd-from-date"
-              type="date"
-              className="cd-ilh-input"
-              value={selectedFromDate}
-              onChange={(e) => handleFromDateChange(e.target.value)}
-            />
-          </div>
-
-          <div className="cd-ilh-filter-group">
-            <label htmlFor="adv-dd-to-date" className="cd-ilh-filter-label">To Date</label>
-            <input
-              id="adv-dd-to-date"
-              type="date"
-              className="cd-ilh-input"
-              value={selectedToDate}
-              onChange={(e) => handleToDateChange(e.target.value)}
-            />
-          </div>
-
-          <div className="cd-ilh-filter-group">
-            <label htmlFor="adv-dd-month" className="cd-ilh-filter-label">Month</label>
-            <select
-              id="adv-dd-month"
-              className="cd-ilh-select"
-              value={selectedMonth}
-              onChange={(e) => {
-                setSelectedFromDate("");
-                setSelectedToDate("");
-                setSelectedMonth(e.target.value);
-              }}
-            >
-              <option value="ALL">All Months</option>
-              {MONTHS_ORDER.map((m) => (
-                <option key={m} value={m}>{m}</option>
-              ))}
-            </select>
-          </div>
-
-          <div className="cd-ilh-filter-group">
-            <label htmlFor="adv-dd-year" className="cd-ilh-filter-label">Year</label>
-            <select
-              id="adv-dd-year"
-              className="cd-ilh-select"
-              value={selectedYear}
-              onChange={(e) => {
-                setSelectedFromDate("");
-                setSelectedToDate("");
-                setSelectedYear(e.target.value);
-              }}
-            >
-              <option value="ALL">All Years</option>
-              {yearOptions.map((y) => (
-                <option key={y} value={y}>{y}</option>
-              ))}
-            </select>
-          </div>
-
-          <div className="cd-ilh-filter-group">
-            <label htmlFor="adv-dd-search" className="cd-ilh-filter-label">Search</label>
-            <input
-              id="adv-dd-search"
-              type="text"
-              placeholder="App No / Ward / Assign By..."
-              className="cd-ilh-input"
-              value={searchText}
-              onChange={(e) => setSearchText(e.target.value)}
-            />
-          </div>
-
-          <button type="button" className="cd-ilh-reset-btn" onClick={handleResetFilters}>
-            Show All
-          </button>
-        </div>
-      </div>
-
-      {/* Summary Stat Cards */}
-      <div className="cd-stats-grid">
-        <div className="cd-stat-card">
-          <div className="cd-stat-icon-wrap" style={{ background: "#fff7ed", color: "#f97316" }}>
-            <FaClock size={20} />
-          </div>
-          <div className="cd-stat-content">
-            <div className="cd-stat-col-tag" style={{ color: "#f97316" }}>Pending Applications</div>
-            <div className="cd-stat-value" style={{ color: "#f97316" }}>
-              {filteredRecords.length.toLocaleString("en-IN")}
-            </div>
-            <div className="cd-stat-label">{selectedTab}</div>
-          </div>
-        </div>
-
-        <div className="cd-stat-card">
-          <div className="cd-stat-icon-wrap" style={{ background: "#e8f0ff", color: "#2f6fed" }}>
-            <FaBuilding size={20} />
-          </div>
-          <div className="cd-stat-content">
-            <div className="cd-stat-col-tag" style={{ color: "#2f6fed" }}>Ward</div>
-            <div className="cd-stat-value" style={{ color: "#2f6fed", fontSize: "17px" }}>
-              {selectedWardLabel}
-            </div>
-            <div className="cd-stat-label">
-              {selectedWardId === "ALL" ? "Across All Wards" : `Ward ID: ${selectedWardId}`}
-            </div>
-          </div>
-        </div>
-
-        <div className="cd-stat-card">
-          <div className="cd-stat-icon-wrap" style={{ background: "#dcfce7", color: "#16a34a" }}>
-            <FaCalendarAlt size={20} />
-          </div>
-          <div className="cd-stat-content">
-            <div className="cd-stat-col-tag" style={{ color: "#16a34a" }}>Selected Period</div>
-            <div className="cd-stat-value" style={{ color: "#16a34a", fontSize: "17px" }}>
-              {periodLabel}
-            </div>
-            <div className="cd-stat-label">Filter Range</div>
-          </div>
-        </div>
+        <button
+          type="button"
+          onClick={handleExportExcel}
+          disabled={loading || records.length === 0}
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "8px",
+            padding: "8px 16px",
+            borderRadius: "8px",
+            border: "none",
+            background: loading || records.length === 0 ? "#cbd5e1" : "#16a34a",
+            color: "#ffffff",
+            fontSize: "13px",
+            fontWeight: 600,
+            cursor: loading || records.length === 0 ? "not-allowed" : "pointer",
+            boxShadow: loading || records.length === 0 ? "none" : "0 2px 6px rgba(22, 163, 74, 0.25)",
+          }}
+        >
+          <FaFileExcel size={15} />
+          Export Excel
+        </button>
       </div>
 
       {loading && (
@@ -419,7 +206,7 @@ export default function AdvertisementDrillDown({
               Pending Application List ({selectedTab})
             </h3>
             <span className="cd-table-count">
-              {filteredRecords.length} Application{filteredRecords.length !== 1 ? "s" : ""}
+              {records.length} Application{records.length !== 1 ? "s" : ""}
             </span>
           </div>
 
@@ -435,14 +222,14 @@ export default function AdvertisementDrillDown({
                 </tr>
               </thead>
               <tbody>
-                {filteredRecords.length === 0 ? (
+                {records.length === 0 ? (
                   <tr>
                     <td colSpan={5} style={{ textAlign: "center", padding: "32px 12px", color: "#64748b" }}>
-                      No pending applications found for the selected filters.
+                      No pending applications found.
                     </td>
                   </tr>
                 ) : (
-                  filteredRecords.map((rec, idx) => (
+                  records.map((rec, idx) => (
                     <tr
                       key={rec.id}
                       className="cd-ilh-detail-row"

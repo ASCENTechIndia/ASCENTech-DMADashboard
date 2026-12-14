@@ -1,29 +1,55 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import axios from "axios";
 import { FaClock, FaBuilding, FaCalendarAlt, FaTimes } from "react-icons/fa";
-import dummyBombayNursingRecords from "../data/dhuleBombayNursingData.json";
+
+const DHULE_PREPROD_API_BASE =
+  import.meta.env.VITE_DHULE_PREPROD_API_BASE_URL ||
+  "https://dashboardprepordapi.dhulecorporation.in/api";
 
 const MONTHS_ORDER = [
   "Jan", "Feb", "Mar", "Apr", "May", "Jun",
   "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
 
+function getDateRangeParams(fromDate, toDate, month, year) {
+  if (fromDate || toDate) {
+    return { startdt: fromDate || "", enddt: toDate || "" };
+  }
+  if (month !== "ALL") {
+    const mIdx = MONTHS_ORDER.indexOf(month);
+    if (mIdx >= 0) {
+      const targetYear = year !== "ALL" ? Number(year) : new Date().getFullYear();
+      const mm = String(mIdx + 1).padStart(2, "0");
+      const lastDay = new Date(targetYear, mIdx + 1, 0).getDate();
+      return {
+        startdt: `${targetYear}-${mm}-01`,
+        enddt: `${targetYear}-${mm}-${String(lastDay).padStart(2, "0")}`,
+      };
+    }
+  }
+  if (year !== "ALL") {
+    return { startdt: `${year}-01-01`, enddt: `${year}-12-31` };
+  }
+  return { startdt: "", enddt: "" };
+}
+
 function formatApplicationRecord(row, index = 0) {
+  const rawDate = row.application_date ? String(row.application_date) : "";
+  const isoDate = rawDate ? rawDate.slice(0, 10) : "-";
+  const monthIdx = isoDate.length >= 7 ? Number(isoDate.slice(5, 7)) - 1 : -1;
+  const parsedMonth = monthIdx >= 0 ? MONTHS_ORDER[monthIdx] || "" : "";
+  const parsedYear = isoDate.length >= 4 ? isoDate.slice(0, 4) : "";
+
   return {
-    id: row.id || row.applicationNo || `BNA-${index + 1}`,
-    applicationNo: row.applicationNo || row.application_no || "-",
-    applicationDate: row.applicationDate
-      ? String(row.applicationDate).slice(0, 10)
-      : row.application_date
-      ? String(row.application_date).slice(0, 10)
-      : "-",
-    applicantName: row.applicantName || row.applicant_name || "-",
-    ward: row.ward || row.ward_name || "-",
-    pendingAt: row.pendingAt || row.pending_at || row.assign_by || "-",
-    hospitalName: row.hospitalName || row.hospital_name || "-",
-    month: row.month || "",
-    year: row.year ? String(row.year) : "",
-    status: row.status || "Pending",
-    remarks: row.remarks || "-",
+    id: `${row.application_no || "BNA"}-${index}`,
+    applicationNo: row.application_no || "-",
+    applicationDate: isoDate,
+    applicantName: String(
+      row.aaplicant_name || row.applicant_name || row.applicantName || "-"
+    ).trim(),
+    ward: row.ward_name || row.ward || "-",
+    month: parsedMonth,
+    year: parsedYear,
   };
 }
 
@@ -39,29 +65,65 @@ export default function BombayNursingDrillDown({
   const [selectedYear, setSelectedYear] = useState(initialFilters.year || "ALL");
   const [searchText, setSearchText] = useState("");
 
+  const [records, setRecords] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [selectedRecord, setSelectedRecord] = useState(null);
-  const loading = false;
-  const error = null;
 
-  const records = useMemo(() => {
-    return dummyBombayNursingRecords
-      .filter((item) => {
-        if (item.status !== "Pending") return false;
-        if (selectedWard !== "ALL" && item.ward !== selectedWard) return false;
-        if (selectedFromDate && item.applicationDate < selectedFromDate) return false;
-        if (selectedToDate && item.applicationDate > selectedToDate) return false;
-        if (!selectedFromDate && !selectedToDate) {
-          if (selectedMonth !== "ALL" && item.month !== selectedMonth) return false;
-          if (selectedYear !== "ALL" && String(item.year) !== selectedYear) return false;
+  useEffect(() => {
+    let isActive = true;
+    const fetchPendingApplications = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const { startdt, enddt } = getDateRangeParams(
+          selectedFromDate,
+          selectedToDate,
+          selectedMonth,
+          selectedYear
+        );
+
+        const res = await axios.get(
+          `${DHULE_PREPROD_API_BASE}/dashboard/DhuleDashboardFetch`,
+          {
+            params: {
+              ulbid: 1670,
+              userId: 151,
+              flag: "BNA",
+              startdt,
+              enddt,
+              status: "DETAILS",
+              statusid: "",
+            },
+          }
+        );
+        if (!isActive) return;
+
+        if (res.data?.success && Array.isArray(res.data.data)) {
+          setRecords(res.data.data.map(formatApplicationRecord));
+          return;
         }
-        return true;
-      })
-      .map(formatApplicationRecord);
-  }, [selectedWard, selectedFromDate, selectedToDate, selectedMonth, selectedYear]);
+        setRecords([]);
+      } catch (err) {
+        if (!isActive) return;
+        console.error("BNA Pending Details API error:", err?.message || err);
+        setError("Failed to load pending application details from server.");
+        setRecords([]);
+      } finally {
+        if (isActive) setLoading(false);
+      }
+    };
+
+    fetchPendingApplications();
+    return () => {
+      isActive = false;
+    };
+  }, [selectedFromDate, selectedToDate, selectedMonth, selectedYear]);
 
   const wardOptions = useMemo(() => {
-    const source = records.length > 0 ? records : dummyBombayNursingRecords;
-    const wards = Array.from(new Set(source.map((r) => r.ward).filter((w) => w && w !== "-")));
+    const wards = Array.from(
+      new Set(records.map((r) => r.ward).filter((w) => w && w !== "-"))
+    );
     return wards.sort((a, b) => {
       const na = parseInt(String(a).replace(/\D/g, ""), 10);
       const nb = parseInt(String(b).replace(/\D/g, ""), 10);
@@ -70,32 +132,34 @@ export default function BombayNursingDrillDown({
     });
   }, [records]);
 
-  const monthOptions = useMemo(() => {
-    const source = records.length > 0 ? records : dummyBombayNursingRecords;
-    const months = Array.from(new Set(source.map((r) => r.month).filter(Boolean)));
-    return (months.length > 0 ? months : MONTHS_ORDER).sort(
-      (a, b) => MONTHS_ORDER.indexOf(a) - MONTHS_ORDER.indexOf(b)
-    );
-  }, [records]);
-
   const yearOptions = useMemo(() => {
-    const source = records.length > 0 ? records : dummyBombayNursingRecords;
-    const years = Array.from(new Set(source.map((r) => String(r.year)).filter(Boolean)));
-    return years.sort((a, b) => Number(b) - Number(a));
-  }, [records]);
+    const currentYear = new Date().getFullYear();
+    return Array.from({ length: 5 }, (_, idx) => String(currentYear - idx));
+  }, []);
 
   const filteredRecords = useMemo(() => {
     const q = searchText.trim().toLowerCase();
-    if (!q) return records;
-    return records.filter(
-      (item) =>
+    return records.filter((item) => {
+      if (selectedWard !== "ALL" && item.ward !== selectedWard) return false;
+      if (selectedFromDate && item.applicationDate !== "-" && item.applicationDate < selectedFromDate) {
+        return false;
+      }
+      if (selectedToDate && item.applicationDate !== "-" && item.applicationDate > selectedToDate) {
+        return false;
+      }
+      if (!selectedFromDate && !selectedToDate) {
+        if (selectedMonth !== "ALL" && item.month !== selectedMonth) return false;
+        if (selectedYear !== "ALL" && item.year !== selectedYear) return false;
+      }
+      if (!q) return true;
+      return (
         item.applicationNo.toLowerCase().includes(q) ||
         item.applicantName.toLowerCase().includes(q) ||
         item.ward.toLowerCase().includes(q) ||
-        item.pendingAt.toLowerCase().includes(q) ||
         item.applicationDate.toLowerCase().includes(q)
-    );
-  }, [records, searchText]);
+      );
+    });
+  }, [records, searchText, selectedWard, selectedFromDate, selectedToDate, selectedMonth, selectedYear]);
 
   const periodLabel = useMemo(() => {
     if (selectedFromDate || selectedToDate) {
@@ -208,7 +272,7 @@ export default function BombayNursingDrillDown({
               }}
             >
               <option value="ALL">All Months</option>
-              {monthOptions.map((m) => (
+              {MONTHS_ORDER.map((m) => (
                 <option key={m} value={m}>{m}</option>
               ))}
             </select>
@@ -238,7 +302,7 @@ export default function BombayNursingDrillDown({
             <input
               id="bna-dd-search"
               type="text"
-              placeholder="App No / Name / Employee..."
+              placeholder="App No / Applicant / Ward..."
               className="cd-ilh-input"
               value={searchText}
               onChange={(e) => setSearchText(e.target.value)}
@@ -338,13 +402,12 @@ export default function BombayNursingDrillDown({
                   <th>Application Date</th>
                   <th>Applicant Name</th>
                   <th>Ward</th>
-                  <th>Pending at (Employee Name)</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredRecords.length === 0 ? (
                   <tr>
-                    <td colSpan={6} style={{ textAlign: "center", padding: "32px 12px", color: "#64748b" }}>
+                    <td colSpan={5} style={{ textAlign: "center", padding: "32px 12px", color: "#64748b" }}>
                       No pending applications found for the selected filters.
                     </td>
                   </tr>
@@ -373,9 +436,6 @@ export default function BombayNursingDrillDown({
                       <td style={{ whiteSpace: "nowrap" }}>{rec.applicationDate}</td>
                       <td style={{ fontWeight: 700, color: "#102a6b" }}>{rec.applicantName}</td>
                       <td>{rec.ward}</td>
-                      <td>
-                        <span className="cd-badge cd-badge--medium">{rec.pendingAt}</span>
-                      </td>
                     </tr>
                   ))
                 )}
@@ -392,7 +452,7 @@ export default function BombayNursingDrillDown({
             <div className="cd-ilh-modal-header">
               <div>
                 <h3 className="cd-ilh-modal-title">Application Details</h3>
-                <p className="cd-ilh-modal-subtitle">{selectedRecord.applicationNo}</p>
+                <p className="cd-ilh-modal-subtitle">Application No: {selectedRecord.applicationNo}</p>
               </div>
               <button
                 type="button"
@@ -421,18 +481,6 @@ export default function BombayNursingDrillDown({
                 <div className="cd-ilh-detail-item">
                   <span className="cd-ilh-detail-label">Ward</span>
                   <span className="cd-ilh-detail-value">{selectedRecord.ward}</span>
-                </div>
-                <div className="cd-ilh-detail-item">
-                  <span className="cd-ilh-detail-label">Pending at (Employee Name)</span>
-                  <span className="cd-ilh-detail-value">{selectedRecord.pendingAt}</span>
-                </div>
-                <div className="cd-ilh-detail-item">
-                  <span className="cd-ilh-detail-label">Nursing Home / Hospital</span>
-                  <span className="cd-ilh-detail-value">{selectedRecord.hospitalName}</span>
-                </div>
-                <div className="cd-ilh-detail-item cd-ilh-detail-item--full">
-                  <span className="cd-ilh-detail-label">Remarks</span>
-                  <span className="cd-ilh-detail-value">{selectedRecord.remarks}</span>
                 </div>
               </div>
             </div>

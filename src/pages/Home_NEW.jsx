@@ -420,7 +420,9 @@ const TITLE_TO_INDEX_MAP = {
   "dlib": 26,
   "tanker": 27,
   "advertisement": 28,
-  "bombay nursing act": 29
+  "bombay nursing act": 29,
+  "bombay nursing": 29,
+  "bna": 29
 };
 
 /** Default fallback metadata for unknown card indexes/titles */

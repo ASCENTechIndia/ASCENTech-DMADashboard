@@ -12,6 +12,7 @@ import AdvertisementDrillDown from "../components/AdvertisementDrillDown";
 
 import GrievancesDrillDown from "../components/GrievancesDrillDown";
 import BombayNursingDrillDown from "../components/BombayNursingDrillDown";
+import MarketDrillDown from "../components/MarketDrillDown";
 const DHULE_UAT_API_BASE = import.meta.env.VITE_DHULE_API_BASE_URL || "https://dmadashboardapiuat.nagarkaryavalinew.com/api";
 const DHULE_PREPROD_API_BASE = import.meta.env.VITE_DHULE_PREPROD_API_BASE_URL || "https://dashboardprepordapi.dhulecorporation.in/api";
 
@@ -774,6 +775,7 @@ export default function CardDetailPage() {
 
   // Dhule (ulbId === 1670) Market License Status tab & live API call
   const [mrkTab, setMrkTab] = useState("Status");
+  const [mrkDrillDownFilters, setMrkDrillDownFilters] = useState(null);
   const [mrkRawRows, setMrkRawRows] = useState([]);
   const [mrkLoading, setMrkLoading] = useState(false);
 
@@ -1247,6 +1249,12 @@ export default function CardDetailPage() {
             palette={palette}
             onBack={() => setBnaDrillDownFilters(null)}
           />
+        ) : isDhuleMarket && mrkDrillDownFilters ? (
+          <MarketDrillDown
+            initialFilters={mrkDrillDownFilters}
+            palette={palette}
+            onBack={() => setMrkDrillDownFilters(null)}
+          />
 
         ) : (
           <>
@@ -1697,14 +1705,40 @@ export default function CardDetailPage() {
                           <tr key={row.ward}>
                             <td style={{ fontWeight: 600 }}>{row.ward}</td>
                             <td style={{ textAlign: "right" }}>
-                              <span className="cd-table-value" style={{ fontWeight: 700 }}>{row.received}</span>
+                              <a
+                                href="#market-applications"
+                                className="cd-ilh-link"
+                                onClick={(e) => {
+                                  e.preventDefault();
+                                  setMrkDrillDownFilters({
+                                    ward: row.ward,
+                                    month: mrkSelectedMonthCode,
+                                  });
+                                }}
+                              >
+                                {row.received}
+                              </a>
                             </td>
                           </tr>
                         ))}
                         {!mrkLoading && mrkRawRows.length > 0 && (
                           <tr style={{ fontWeight: "bold", background: "#f8fafc" }}>
                             <td style={{ color: "#000" }}>Total</td>
-                            <td style={{ textAlign: "right", color: "#000" }}>{mrkStatusTotals.received}</td>
+                            <td style={{ textAlign: "right" }}>
+                              <a
+                                href="#market-applications-all"
+                                className="cd-ilh-link"
+                                onClick={(e) => {
+                                  e.preventDefault();
+                                  setMrkDrillDownFilters({
+                                    ward: "ALL",
+                                    month: mrkSelectedMonthCode,
+                                  });
+                                }}
+                              >
+                                {mrkStatusTotals.received}
+                              </a>
+                            </td>
                           </tr>
                         )}
                       </tbody>

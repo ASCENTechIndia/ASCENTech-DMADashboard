@@ -133,9 +133,11 @@ export default function IllegalHoardingDrillDown({
       "Sr. No.": idx + 1,
       "Officer Name": rec.userName,
       "Panchnama No.": rec.panchnamaNo,
+      "Panchnama Date": rec.panchnama_date,
       "Notice No.": rec.noticeNo,
+      "Notice Date": rec.noticedate,
       "Notice Amount (₹)": Number(rec.noticeAmt) || 0,
-      "Capture Time": rec.captureTime,
+      "Notice Pending Days": rec.noticePendingDays,
     }));
     const worksheet = XLSX.utils.json_to_sheet(exportRows);
     worksheet["!cols"] = [
@@ -314,18 +316,26 @@ export default function IllegalHoardingDrillDown({
                   <span className="cd-ilh-detail-value">{selectedRecord.panchnamaNo}</span>
                 </div>
                 <div className="cd-ilh-detail-item">
+                  <span className="cd-ilh-detail-label">Panchnama Date</span>
+                  <span className="cd-ilh-detail-value">{selectedRecord.panchnama_date}</span>
+                </div>
+                <div className="cd-ilh-detail-item">
                   <span className="cd-ilh-detail-label">Notice No.</span>
                   <span className="cd-ilh-detail-value">{selectedRecord.noticeNo}</span>
+                </div>
+                <div className="cd-ilh-detail-item">
+                  <span className="cd-ilh-detail-label">Notice Date</span>
+                  <span className="cd-ilh-detail-value">{selectedRecord.noticedate}</span>
+                </div>
+                <div className="cd-ilh-detail-item">
+                  <span className="cd-ilh-detail-label">Notice Pending Days</span>
+                  <span className="cd-ilh-detail-value">{selectedRecord.noticePendingDays}</span>
                 </div>
                 <div className="cd-ilh-detail-item">
                   <span className="cd-ilh-detail-label">Notice Amount</span>
                   <span className="cd-ilh-detail-value">
                     ₹ {Number(selectedRecord.noticeAmt).toLocaleString("en-IN")}
                   </span>
-                </div>
-                <div className="cd-ilh-detail-item">
-                  <span className="cd-ilh-detail-label">Capture Time</span>
-                  <span className="cd-ilh-detail-value">{selectedRecord.captureTime}</span>
                 </div>
               </div>
             </div>

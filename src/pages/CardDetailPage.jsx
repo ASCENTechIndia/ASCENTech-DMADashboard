@@ -76,7 +76,7 @@ const CARD_COLUMNS_MAP = {
   },
   "tanker": { cols: ["Total Trips", "Completed", "Pending", null] },
   "advertisement": { cols: ["", "", "", ""], tableCols: ["Total Licenses", "Approved", "Pending", "Total Amount"] },
-  "bombay nursing act": { cols: ["Total Application", "Approved Application", "Pending Application", null] },
+  "bombay nursing act": { cols: ["", "", "", null] },
   "bombay nursing": { cols: ["Total Application", "Approved Application", "Pending Application", null] },
   "illegal hoarding": { cols: ["Panchnama Count", "Total Notices", "Notice Gen. Amt (In Lacs)", null] },
   "illegal hording": { cols: ["Panchnama Count", "Total Notices", "Notice Gen. Amt (In Lacs)", null] },

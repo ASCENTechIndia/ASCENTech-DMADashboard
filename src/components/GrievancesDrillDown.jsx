@@ -56,6 +56,7 @@ function formatComplaintRecord(row, index = 0) {
     ward: row.prabhag_name || "-",
     name: row.complName || "-",
     pendingAt: row.user || "-",
+    pending_days: row.pending_days || "-",
     status: row.pending || "Pending",
   };
 }
@@ -279,6 +280,7 @@ export default function GrievancesDrillDown({
                   <th>Complaint Name</th>
                   <th>Department Name</th>
                   <th>Prabhag / Ward</th>
+                  <th>Pending Days</th>
                   <th>Pending at (Employee Name)</th>
                   <th>Status</th>
                 </tr>
@@ -316,6 +318,10 @@ export default function GrievancesDrillDown({
                       <td style={{ fontWeight: 700, color: "#102a6b", maxWidth: "280px" }}>{rec.name}</td>
                       <td>{rec.department}</td>
                       <td>{rec.ward}</td>
+                      <td>
+                        <span className="cd-badge cd-badge--low">{rec.pending_days || "-"}</span>
+                      </td>
+                      
                       <td>
                         <span className="cd-badge cd-badge--medium">{rec.pendingAt}</span>
                       </td>
@@ -376,7 +382,11 @@ export default function GrievancesDrillDown({
                   <span className="cd-ilh-detail-label">Status</span>
                   <span className="cd-ilh-detail-value">{selectedRecord.status}</span>
                 </div>
-                <div className="cd-ilh-detail-item cd-ilh-detail-item--full">
+                <div className="cd-ilh-detail-item">
+                  <span className="cd-ilh-detail-label">Pending Days</span>
+                  <span className="cd-ilh-detail-value">{selectedRecord.pending_days || "-"}</span>
+                </div>
+                <div className="cd-ilh-detail-item">
                   <span className="cd-ilh-detail-label">Complaint Name</span>
                   <span className="cd-ilh-detail-value">{selectedRecord.name}</span>
                 </div>

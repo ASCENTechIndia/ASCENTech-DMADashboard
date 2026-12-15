@@ -6,14 +6,31 @@ const DHULE_PREPROD_API_BASE =
   import.meta.env.VITE_DHULE_PREPROD_API_BASE_URL ||
   "https://dashboardprepordapi.dhulecorporation.in/api";
 
+  function formatDate(date) {
+  if (!date || date === "-") return "-";
+
+  const d = new Date(date);
+
+  if (isNaN(d.getTime())) return "-";
+
+  const day = String(d.getDate()).padStart(2, "0");
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const year = d.getFullYear();
+
+  return `${day}-${month}-${year}`;
+}
+
 function formatRecord(row, index = 0) {
   return {
     id: `${row.panchanma_no || "PN"}-${index}`,
     userName: row.user_nm || "-",
     panchnamaNo: row.panchanma_no || "-",
+    panchnama_date: formatDate(row.panchnama_date),
     noticeNo: row.notice_no || "-",
     noticeAmt: Number(row.notice_amt) || 0,
     captureTime: row.capture_time || "-",
+    noticedate: formatDate(row.noticedate),
+    noticePendingDays: row.notice_no ? "0" : (row.pending_days ?? 0),
   };
 }
 
@@ -226,9 +243,11 @@ export default function IllegalHoardingDrillDown({
                   <th>Sr. No.</th>
                   <th>Officer Name</th>
                   <th>Panchnama No.</th>
+                  <th>Panchnama date</th>
                   <th>Notice No.</th>
+                  <th>Notice date</th>
                   <th style={{ textAlign: "right" }}>Notice Amount (₹)</th>
-                  <th>Capture Time</th>
+                <th>Notice Pending Days</th>
                 </tr>
               </thead>
               <tbody>
@@ -249,11 +268,13 @@ export default function IllegalHoardingDrillDown({
                       <td>{idx + 1}</td>
                       <td style={{ fontWeight: 700, color: "#102a6b" }}>{rec.userName}</td>
                       <td>{rec.panchnamaNo}</td>
+                      <td>{rec.panchnama_date}</td>
                       <td>{rec.noticeNo}</td>
+                      <td>{rec.noticedate}</td>
                       <td style={{ textAlign: "right", fontWeight: 700 }}>
                         {Number(rec.noticeAmt).toLocaleString("en-IN")}
                       </td>
-                      <td style={{ whiteSpace: "nowrap" }}>{rec.captureTime}</td>
+                      <td style={{ textAlign: "center", fontWeight: 700 }}>{rec.noticePendingDays}</td>
                     </tr>
                   ))
                 )}

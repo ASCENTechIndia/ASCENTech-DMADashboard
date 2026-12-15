@@ -656,18 +656,16 @@ if (isAhilyanagarDomain) {
       (selectedUlb?.ENGNAME && selectedUlb.ENGNAME.toLowerCase().includes("latur"))
     ));
 
+  const isMiraBhayandarName = (name) =>
+    Boolean(name && (/\bmira\b/i.test(name) || /bhaindar|bhayandar|bhayander/i.test(name)));
+
   const isMbmc =
     isMbmcDomain ||
     (selectedUlbId !== "ALL" && (
       Number(selectedUlbId) === 1710 ||
       Number(selectedUlbId) === 890 ||
       selectedUlb?.CORPCODE === "MBMC" ||
-      (selectedUlb?.ENGNAME && (
-        selectedUlb.ENGNAME.toLowerCase().includes("mira") ||
-        selectedUlb.ENGNAME.toLowerCase().includes("bhaindar") ||
-        selectedUlb.ENGNAME.toLowerCase().includes("bhayandar") ||
-        selectedUlb.ENGNAME.toLowerCase().includes("bhayander")
-      )) ||
+      isMiraBhayandarName(selectedUlb?.ENGNAME) ||
       (selectedUlb?.MARNAME && (
         selectedUlb.MARNAME.includes("मिरा") ||
         selectedUlb.MARNAME.includes("मीरा") ||
@@ -860,12 +858,7 @@ const isAhilyanagar =
       Number(selectedUlbId) === 1710 ||
       Number(selectedUlbId) === 890 ||
       selectedUlb?.CORPCODE === 'MBMC' ||
-      (selectedUlb?.ENGNAME && (
-        selectedUlb.ENGNAME.toLowerCase().includes('mira') ||
-        selectedUlb.ENGNAME.toLowerCase().includes('bhaindar') ||
-        selectedUlb.ENGNAME.toLowerCase().includes('bhayandar') ||
-        selectedUlb.ENGNAME.toLowerCase().includes('bhayander')
-      )) ||
+      isMiraBhayandarName(selectedUlb?.ENGNAME) ||
       (selectedUlb?.MARNAME && (
         selectedUlb.MARNAME.includes('मिरा') ||
         selectedUlb.MARNAME.includes('मीरा') ||

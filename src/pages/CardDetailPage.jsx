@@ -1179,7 +1179,7 @@ export default function CardDetailPage() {
                 ? "/DMC_logo.jpg"
                 : ulbId === 1610 || (corpName && corpName.toLowerCase().includes("latur"))
                 ? "/latur_logo.jpg"
-                : ulbId === 1710 || ulbId === 890 || (corpName && (corpName.toLowerCase().includes("mira") || corpName.toLowerCase().includes("bhaindar") || corpName.toLowerCase().includes("bhayandar")))
+                : ulbId === 1710 || ulbId === 890 || (corpName && (/\bmira\b/i.test(corpName) || /bhaindar|bhayandar|bhayander/i.test(corpName)))
                 ? "/mbmc_logo.png"
                 : "/Images/AscenTech_Logomini.png"
             }
@@ -1188,7 +1188,7 @@ export default function CardDetailPage() {
                 ? "DMC Logo"
                 : ulbId === 1610 || (corpName && corpName.toLowerCase().includes("latur"))
                 ? "LCMC Logo"
-                : ulbId === 1710 || ulbId === 890 || (corpName && (corpName.toLowerCase().includes("mira") || corpName.toLowerCase().includes("bhaindar") || corpName.toLowerCase().includes("bhayandar")))
+                : ulbId === 1710 || ulbId === 890 || (corpName && (/\bmira\b/i.test(corpName) || /bhaindar|bhayandar|bhayander/i.test(corpName)))
                 ? "MBMC Logo"
                 : "AscenTech"
             }

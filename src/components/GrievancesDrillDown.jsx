@@ -65,9 +65,11 @@ export default function GrievancesDrillDown({
   palette,
   onBack,
 }) {
-  const selectedDepartment = initialFilters.department
-    ? normalizeDeptKey(initialFilters.department)
-    : "ALL";
+  const selectedDepartment =
+    initialFilters.department &&
+    String(initialFilters.department).trim().toUpperCase() !== "ALL"
+      ? normalizeDeptKey(initialFilters.department)
+      : "ALL";
 
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -118,13 +120,14 @@ export default function GrievancesDrillDown({
           const statusId = deptMap[selectedDepartment] ?? initialFilters.statusId;
           if (statusId) {
             rawRows = await fetchByStatusId(statusId);
+          } else {
+            const allRows = await fetchByStatusId("");
+            rawRows = allRows.filter(
+              (r) => normalizeDeptKey(r.department_name) === selectedDepartment
+            );
           }
         } else {
-          const uniqueIds = Array.from(new Set(Object.values(deptMap).filter(Boolean)));
-          const results = await Promise.all(
-            uniqueIds.map((sid) => fetchByStatusId(sid).catch(() => []))
-          );
-          rawRows = results.flat();
+          rawRows = await fetchByStatusId("");
         }
 
         if (!isActive) return;

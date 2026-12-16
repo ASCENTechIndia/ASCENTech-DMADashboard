@@ -781,7 +781,7 @@ export default function CardDetailPage() {
 
   const mrkSelectedMonthCode = activeMonth
     ? activeMonth.trim().slice(0, 3).toUpperCase()
-    : "";
+    : "ALL";
 
   useEffect(() => {
     if (!isDhuleMarket || mrkTab !== "Status") return;
@@ -798,6 +798,7 @@ export default function CardDetailPage() {
               flag: "MARKET",
               startdt: "",
               enddt: "",
+              status: "MONTH",
               statusid: mrkSelectedMonthCode,
             },
           }
@@ -809,6 +810,7 @@ export default function CardDetailPage() {
             const rawWard = r.ward_name != null ? String(r.ward_name).trim() : "-";
             return {
               ward: /^\d+$/.test(rawWard) ? `Ward ${rawWard}` : rawWard,
+              wardId: r.wardid ?? null,
               received: Number(r.received_applications) || 0,
             };
           });
@@ -1712,6 +1714,10 @@ export default function CardDetailPage() {
                                   e.preventDefault();
                                   setMrkDrillDownFilters({
                                     ward: row.ward,
+                                    wardId: row.wardId,
+                                    wardList: mrkRawRows
+                                      .filter((r) => r.wardId != null)
+                                      .map((r) => ({ wardId: String(r.wardId), wardName: r.ward })),
                                     month: mrkSelectedMonthCode,
                                   });
                                 }}
@@ -1732,6 +1738,10 @@ export default function CardDetailPage() {
                                   e.preventDefault();
                                   setMrkDrillDownFilters({
                                     ward: "ALL",
+                                    wardId: "ALL",
+                                    wardList: mrkRawRows
+                                      .filter((r) => r.wardId != null)
+                                      .map((r) => ({ wardId: String(r.wardId), wardName: r.ward })),
                                     month: mrkSelectedMonthCode,
                                   });
                                 }}

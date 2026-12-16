@@ -167,6 +167,7 @@ export default function GrievancesDrillDown({
       "Complaint Name": rec.name,
       "Department Name": rec.department,
       "Prabhag / Ward": rec.ward,
+      "Pending Days": rec.pending_days,
       "Pending at (Employee Name)": rec.pendingAt,
       Status: rec.status,
     }));
